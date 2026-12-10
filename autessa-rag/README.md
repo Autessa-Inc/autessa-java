@@ -1,6 +1,6 @@
 # autessa-rag
 
-> Private preview. Not yet released.
+> Early release (0.x): APIs may change before 1.0.
 >
 > Until release, [install from source](../README.md#install-before-release).
 

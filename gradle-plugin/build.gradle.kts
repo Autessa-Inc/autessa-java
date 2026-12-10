@@ -98,7 +98,7 @@ publishing {
         }
     }
     repositories {
-        // Private preview: GitHub Packages only.
+        // Until Maven Central is set up: GitHub Packages only.
         maven {
             name = "github"
             url = uri("https://maven.pkg.github.com/Autessa-Inc/autessa-java")

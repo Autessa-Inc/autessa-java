@@ -280,7 +280,7 @@
   </build>
 
   <distributionManagement>
-    <!-- Private preview: artifacts go to the organization's GitHub Packages registry only. -->
+    <!-- Until Maven Central is set up, artifacts go to the organization's GitHub Packages registry only. -->
     <repository>
       <id>github</id>
       <name>GitHub Packages</name>

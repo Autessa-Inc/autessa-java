@@ -2,7 +2,7 @@
 
 Autessa in Spring Boot, for teams who want a ready bean per feature instead of wiring clients by hand: one starter, configured from `autessa.*` properties. With Spring AI, the firewall checks the user's message, tool calls, tool results and the model's reply on every chat call with no wiring code; the table below says exactly what it checks.
 
-> Private preview. Not yet released. Until release, [install from source](../README.md#install-before-release).
+> Early release (0.x). Not on Maven Central yet: [install from source](../README.md#install-before-release).
 
 ## What the firewall advisor checks
 

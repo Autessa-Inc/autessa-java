@@ -2,7 +2,7 @@
 
 Add guardrails, redaction, retrieval, messaging, phone lines, payments and evals to your AI agent, or define a whole Autessa tenant in code. For Java developers: add one feature library, the all-in-one `autessa-sdk`, the Spring Boot starter, or the Autessa CDK.
 
-> Private preview. Not yet released. APIs may change, most of all in features marked *preview*.
+> Early release (0.x): APIs may change before 1.0, most of all in features marked *preview*. Not on Maven Central yet: [install from source](#install-before-release).
 
 **Docs:** https://docs.autessa.com | **Get an API key:** https://builder.autessa.com/get-api-key | See your credits and limits in [Usage & limits](https://builder.autessa.com/company/usage).
 
