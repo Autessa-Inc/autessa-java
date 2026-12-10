@@ -1,0 +1,18 @@
+plugins {
+    java
+    id("com.autessa.cdk") version "__VERSION__"
+}
+
+repositories {
+    mavenLocal()
+    mavenCentral()
+}
+
+dependencies {
+    implementation("com.autessa:autessa-cdk:__VERSION__")
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.release.set(17)
+    options.encoding = "UTF-8"
+}

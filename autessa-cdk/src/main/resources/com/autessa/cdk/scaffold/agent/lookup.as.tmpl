@@ -1,0 +1,5 @@
+// Looks up one order. Replace the sample orders with a table query or an API call.
+const orders = { A1: 'shipped', B2: 'processing' };
+const orderId = String(variables.get('orderId') || '').trim().toUpperCase();
+const status = orders[orderId];
+response.setResponse(JSON.stringify(status ? { orderId, status } : { orderId, error: 'NOT_FOUND' }));

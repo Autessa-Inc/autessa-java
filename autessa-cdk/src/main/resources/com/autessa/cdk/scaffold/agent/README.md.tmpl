@@ -1,0 +1,46 @@
+# __NAME__
+
+An Autessa agent in a few lines of Java: one agent (`__AGENT__`), one tool (`tools/lookup.as`) and a firewall policy, in `src/main/java/__PACKAGE_PATH__/__CLASS__.java`.
+
+## 1. Test it (offline, no account)
+
+```bash
+__CMD_TEST__
+```
+
+`tests/agent.test.yaml` runs the tool and the agent; the agent's model turns are stubbed, so the tests give the same answer every time.
+
+## 2. Chat with it
+
+```bash
+export AUTESSA_API_KEY="your-key-id:your-secret"   # a developer key made by a company admin, or an API key with "Run agents locally"
+__CMD_CHAT__ __CHAT_AGENT__
+```
+
+Autessa answers each turn the way it answers the deployed agent, and the agent calls the project's own tools on your machine; each tool call is printed as it runs. Add `__STUB_FLAG__` to use stubbed replies instead, with no key.
+
+Once its tools are deployed, chat with it in the tenant (its tools run in Autessa) with the stage's deploy key:
+
+```bash
+__CMD_CHAT__ __CHAT_AGENT__ __STAGE_FLAG__
+```
+
+This sets up a chat copy of __AGENT__ in the tenant (nothing is deployed). The deploy key needs
+the "Chat with agents from your machine" permission.
+
+## 3. See what a deploy would change
+
+Put your company's id in `autessa.stages.yaml`, then:
+
+```bash
+export AUTESSA_DEPLOY_KEY_DEV="autessa_deploy:..."
+__CMD_DIFF__ __STAGE_FLAG__
+```
+
+## 4. Deploy
+
+```bash
+__CMD_DEPLOY__ __STAGE_FLAG__
+```
+
+The same code runs on Autessa unchanged.

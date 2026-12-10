@@ -1,0 +1,210 @@
+/*
+ * Copyright 2026 Autessa, Inc.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.autessa.cdk;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.autessa.cdk.deploy.AutessaCommands;
+import com.autessa.cdk.deploy.StagesConfig;
+import com.autessa.cdk.harness.Harness;
+import com.autessa.cdk.build.ManifestValidator;
+import com.autessa.cdk.build.ManifestBuilder;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** App keys, verify-before-use gates, saved payment method tools and the stage's tool limit. */
+class PrimitivesTest {
+
+  private static final Path FIXTURE = Path.of("src/test/resources/harness-conformance");
+
+  @TempDir Path dir;
+
+  private JsonNode manifest(Project p) {
+    JsonNode m = new ManifestBuilder(dir).build(p).manifest();
+    assertTrue(ManifestValidator.problems(m).isEmpty(), ManifestValidator.problems(m).toString());
+    return m;
+  }
+
+  @Test
+  void appKeyGoesInResourcesWithNoValue() {
+    Project p = Project.create("keys");
+    Table assets = p.table("assets").column("title", ColumnType.SHORT_TEXT);
+    Tool logo = p.tool("get-logo").property("toolConfig", java.util.Map.of("toolType", "API_CALL", "config", java.util.Map.of()));
+    p.appKey("site-key").name("Site").secretName("site-secret").allowedHost("api.autessa.com").boundTool(logo)
+        .scope(assets, "READ").rateLimitPerMinute(60).rateLimitPerDay(1000).rotation("r1");
+    JsonNode k = manifest(p).at("/resources/appKeys/0");
+    assertEquals("site-key", k.path("logicalId").asText());
+    assertEquals("site-secret", k.path("secretName").asText());
+    assertEquals("api.autessa.com", k.at("/allowedHosts/0").asText());
+    assertEquals("get-logo", k.at("/boundTools/0").asText());
+    assertEquals("assets", k.at("/scopes/0/ref").asText());
+    assertEquals("READ", k.at("/scopes/0/operations/0").asText());
+    assertEquals(60, k.path("rateLimitPerMinute").asInt());
+    assertEquals("r1", k.path("rotation").asText());
+    assertFalse(k.has("value"));
+  }
+
+  @Test
+  void appKeyNeedsAllItsBindings() {
+    Project p = Project.create("keys");
+    Table assets = p.table("assets").column("title", ColumnType.SHORT_TEXT);
+    Tool logo = p.tool("get-logo").property("toolConfig", java.util.Map.of("toolType", "API_CALL", "config", java.util.Map.of()));
+    AppKey k = p.appKey("site-key");
+    assertTrue(assertThrows(IllegalArgumentException.class, () -> manifest(p)).getMessage().contains("secretName"));
+    k.secretName("s");
+    assertTrue(assertThrows(IllegalArgumentException.class, () -> manifest(p)).getMessage().contains("allowedHost"));
+    k.allowedHost("h");
+    assertTrue(assertThrows(IllegalArgumentException.class, () -> manifest(p)).getMessage().contains("boundTool"));
+    k.boundTool(logo);
+    assertTrue(assertThrows(IllegalArgumentException.class, () -> manifest(p)).getMessage().contains("scope"));
+    k.scope(assets, "READ");
+    manifest(p);
+  }
+
+  @Test
+  void appRecordGateNamesTheVerifier() {
+    Project p = Project.create("gate");
+    Tool verifier = p.listMethodsTool("check-caller");
+    p.revokeMethodTool("get-balance").authGate(AuthGate.appRecord(verifier)
+        .field("pin", "Key in your PIN", 6, 6).field("note", "Anything else").subjectArg("customerId").freshnessMinutes(15));
+    JsonNode g = manifest(p).at("/resources/tools/1/tool/authGate");
+    assertTrue(g.path("enabled").asBoolean());
+    assertEquals("APP_RECORD", g.at("/methods/0").asText());
+    assertEquals("check-caller", g.path("verifierToolId").asText());
+    assertEquals("pin", g.at("/verifyFields/0/name").asText());
+    assertEquals(6, g.at("/verifyFields/0/minDigits").asInt());
+    assertFalse(g.at("/verifyFields/1").has("minDigits"));
+    assertEquals("customerId", g.path("subjectArg").asText());
+    assertEquals(15, g.path("freshnessMinutes").asInt());
+  }
+
+  @Test
+  void gateRefusesWhatTheServerWould() {
+    Project p = Project.create("gate");
+    Tool v = p.listMethodsTool("v");
+    Tool t = p.revokeMethodTool("t");
+    assertThrows(IllegalArgumentException.class, () -> t.authGate(AuthGate.appRecord(v)));
+    AuthGate tooMany = AuthGate.appRecord(v);
+    for (int i = 0; i < 5; i++) {
+      tooMany.field("f" + i, "p");
+    }
+    assertThrows(IllegalArgumentException.class, () -> t.authGate(tooMany));
+    assertThrows(IllegalArgumentException.class, () -> t.authGate(AuthGate.appRecord(v).field("1x", "p")));
+    assertThrows(IllegalArgumentException.class, () -> t.authGate(AuthGate.appRecord(v).field("x", "p", 9, 3)));
+    assertThrows(IllegalArgumentException.class, () -> t.authGate(AuthGate.methods("TOTP").subjectArg("x")));
+    assertThrows(IllegalArgumentException.class, () -> t.authGate(AuthGate.methods("SMS")));
+    assertThrows(IllegalArgumentException.class, () -> t.authGate(AuthGate.methods("PASSPHRASE")));
+    assertThrows(IllegalArgumentException.class, () -> t.authGate(AuthGate.companyMethods().freshnessMinutes(2000)));
+    t.authGate(AuthGate.methods("TOTP").freshnessMinutes(30));
+  }
+
+  @Test
+  void savedMethodTools() {
+    Project p = Project.create("pay");
+    p.listMethodsTool("list");
+    p.revokeMethodTool("revoke");
+    p.chargeSavedMethodTool("charge").fixed("connectorId", "V1StGXR8Z5").input("description").description("Charges one bill");
+    p.saveMethodLinkTool("link").input("customerEmail").input("terms").input("expiresInHours");
+    JsonNode tools = manifest(p).at("/resources/tools");
+    assertEquals("AUTESSA_PAYMENTS_LIST_METHODS", tools.at("/0/tool/toolConfig/toolType").asText());
+    assertEquals("@@{customerId}", tools.at("/0/tool/toolConfig/config/customerId").asText());
+    assertEquals("AUTESSA_PAYMENTS_REVOKE_METHOD", tools.at("/1/tool/toolConfig/toolType").asText());
+    assertTrue(tools.at("/1/tool/arguments/methodId/isRequired").asBoolean());
+    JsonNode charge = tools.at("/2/tool");
+    assertEquals("AUTESSA_PAYMENTS_CHARGE_SAVED_METHOD", charge.at("/toolConfig/toolType").asText());
+    assertEquals("V1StGXR8Z5", charge.at("/toolConfig/config/connectorId").asText());
+    assertFalse(charge.path("arguments").has("connectorId"));
+    assertEquals("integer", charge.at("/arguments/amountCents/argumentSchema/type").asText());
+    assertFalse(charge.at("/arguments/description/isRequired").asBoolean());
+    assertEquals("Charges one bill", charge.path("description").asText());
+    assertEquals("AUTESSA_PAYMENTS_SAVE_METHOD_LINK", tools.at("/3/tool/toolConfig/toolType").asText());
+    assertEquals("integer", tools.at("/3/tool/arguments/expiresInHours/argumentSchema/type").asText());
+  }
+
+  @Test
+  void savedMethodToolsRefuseWhatTheyDoNotHave() {
+    Project p = Project.create("pay");
+    assertThrows(IllegalArgumentException.class, () -> p.listMethodsTool("a").input("amountCents"));
+    assertThrows(IllegalStateException.class, () -> p.tool("b").source("tools/b.as").input("x"));
+    Project q = Project.create("pay");
+    q.saveMethodLinkTool("c");
+    assertTrue(assertThrows(IllegalArgumentException.class, () -> manifest(q)).getMessage().contains("customerEmail"));
+  }
+
+  private AutessaCommands commands() throws IOException {
+    try (Stream<Path> walk = Files.walk(FIXTURE)) {
+      for (Path p : walk.toList()) {
+        Path to = dir.resolve(FIXTURE.relativize(p).toString());
+        if (Files.isDirectory(p)) {
+          Files.createDirectories(to);
+        } else if (!Files.exists(to)) {
+          Files.copy(p, to);
+        }
+      }
+    }
+    return AutessaCommands.builder().projectDir(dir).output(s -> {}).environment(k -> null).build();
+  }
+
+  private static boolean overLimit(Harness.CheckRun r) {
+    for (JsonNode e : r.errors()) {
+      if ("TOOL_LIMIT".equals(e.path("code").asText())) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  @Test
+  void theStageSetsTheToolLimit() throws IOException {
+    AutessaCommands c = commands();
+    Files.writeString(dir.resolve("autessa.stages.yaml"),
+        "stages:\n  - { name: small, tenant: t, limits: { maxTools: 1 } }\n  - { name: big, tenant: t, limits: { maxTools: 900 } }\n  - { name: plain, tenant: t }\n");
+    assertTrue(overLimit(c.beforeDeploy("small", null)));
+    assertFalse(overLimit(c.beforeDeploy("big", null)));
+    assertFalse(overLimit(c.beforeDeploy("plain", null)));
+    assertFalse(overLimit(c.beforeDeploy("small", 900)));
+  }
+
+  @Test
+  void aFanoutGroupHasALimitAndABadOneIsRefused() throws IOException {
+    ObjectMapper yaml = new ObjectMapper(new YAMLFactory());
+    StagesConfig s = StagesConfig.parse(yaml.readTree(
+        "fanout:\n  - { name: customers, tenants: [a], limits: { maxTools: 300 } }\nstages:\n  - { name: x, tenant: t, limits: { maxTools: lots } }\n  - { name: y, tenant: t }\n"));
+    assertEquals(300, s.maxTools("customers"));
+    assertNull(s.maxTools("y"));
+    assertThrows(IllegalStateException.class, () -> s.maxTools("x"));
+  }
+
+  @Test
+  void theAppKitShipsWithTheHarness() throws IOException {
+    try (InputStream in = Harness.class.getResourceAsStream("app-kit.json")) {
+      assertTrue(new ObjectMapper().readTree(in).has("services/_poweruserClient.ts"));
+    }
+  }
+}

@@ -1,0 +1,11 @@
+# Each stage is one tenant. Deploy keys come from the environment, never from this file.
+stages:
+  - name: dev
+    tenant: YOUR_DEV_COMPANY_ID
+    deployKeyEnv: AUTESSA_DEPLOY_KEY_DEV
+    variables: { model: "small", greeting: "Hi from dev!" }
+  - name: prod
+    tenant: YOUR_PROD_COMPANY_ID
+    deployKeyEnv: AUTESSA_DEPLOY_KEY_PROD
+    variables: { model: "large" }
+    permissions: { drift: report }

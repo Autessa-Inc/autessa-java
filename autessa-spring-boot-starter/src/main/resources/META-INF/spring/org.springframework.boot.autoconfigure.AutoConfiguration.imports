@@ -1,0 +1,14 @@
+com.autessa.spring.boot.AutessaAutoConfiguration
+com.autessa.spring.boot.ai.AutessaAgentToolsAutoConfiguration
+com.autessa.spring.boot.ai.AnthropicSamplingDefaults
+com.autessa.spring.boot.firewall.FirewallAutoConfiguration
+com.autessa.spring.boot.firewall.ai.FirewallSpringAiAutoConfiguration
+com.autessa.spring.boot.redact.RedactAutoConfiguration
+com.autessa.spring.boot.rag.RagAutoConfiguration
+com.autessa.spring.boot.messaging.MessagingAutoConfiguration
+com.autessa.spring.boot.phone.PhoneAutoConfiguration
+com.autessa.spring.boot.evals.EvalsAutoConfiguration
+com.autessa.spring.boot.approvals.ApprovalsAutoConfiguration
+com.autessa.spring.boot.cards.CardsAutoConfiguration
+com.autessa.spring.boot.agents.AgentsAutoConfiguration
+com.autessa.spring.boot.synth.SynthAutoConfiguration

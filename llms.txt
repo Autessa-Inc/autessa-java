@@ -1,0 +1,35 @@
+# autessa-java
+
+> Autessa for Java: one small library per feature, the all-in-one autessa-sdk, a BOM, one Spring Boot starter, and the Autessa CDK.
+
+Status: private preview. Not on a package registry yet.
+
+- Install and quickstart: README.md
+- Docs: https://docs.autessa.com
+- Docs for LLMs: https://docs.autessa.com/llms.txt
+- Get an API key: https://builder.autessa.com/get-api-key
+- Your credits and limits (Usage & limits): https://builder.autessa.com/company/usage
+
+## Packages
+- autessa-firewall/README.md
+- autessa-redact/README.md
+- autessa-rag/README.md
+- autessa-messaging/README.md
+- autessa-phone/README.md
+- autessa-evals/README.md
+- autessa-approvals/README.md
+- autessa-cards/README.md
+- autessa-agents/README.md
+- autessa-synth/README.md
+- autessa-cdk/README.md (the Autessa CDK; full reference in docs/cdk-reference.md)
+- autessa-core/README.md
+- autessa-cdk-maven-plugin/README.md
+- autessa-spring-boot-starter/README.md
+- gradle-plugin/README.md
+
+## Conventions
+- Install: import com.autessa:autessa-bom, then add features without versions, or com.autessa:autessa-sdk for all.
+- Key: the AUTESSA_API_KEY environment variable. Which key works for which library: README.md#keys. The CDK uses deploy keys (AUTESSA_DEPLOY_KEY_<STAGE>).
+- Firewall: checkInput, checkOutput, checkToolCall, checkToolResult, checkToolDefinitions, checkVoice; verdict.stops().
+- Server: https://api.autessa.com, or AUTESSA_BASE_URL.
+- A new account has no firewall policy, so the firewall reports (FLAG) and stops nothing until a policy is set to Enforce.

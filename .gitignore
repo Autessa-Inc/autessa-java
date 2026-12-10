@@ -1,0 +1,10 @@
+target/
+.autessa/
+*.iml
+.idea/
+.vscode/
+.gradle/
+build/
+!**/src/**/build/
+out/
+.DS_Store

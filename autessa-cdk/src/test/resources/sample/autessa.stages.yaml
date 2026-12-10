@@ -1,0 +1,15 @@
+stages:
+  - name: dev
+    tenant: tenantDev1
+    deployKeyEnv: AUTESSA_DEPLOY_KEY_DEV
+    variables: { model: "small", greeting: "Hi from dev" }
+    allowPhonePurchase: true
+  - name: prod
+    tenant: tenantProd1
+    deployKeyEnv: AUTESSA_DEPLOY_KEY_PROD
+    variables: { model: "large" }
+    permissions: { drift: report }
+fanout:
+  - name: customers
+    tenants: [cust-a, cust-b]
+    deployKeyEnv: AUTESSA_DEPLOY_KEY_FANOUT_{TENANT}

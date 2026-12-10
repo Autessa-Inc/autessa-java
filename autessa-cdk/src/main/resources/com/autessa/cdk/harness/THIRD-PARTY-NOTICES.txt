@@ -1,0 +1,14 @@
+Third-party notices for the Autessa CDK local runner
+====================================================
+
+harness-core.js and app-kit.json in this folder are Autessa code, built from
+https://github.com/Autessa-Inc/autessa-js (Apache-2.0, Copyright 2026 Autessa, Inc.).
+vendored.json records the commit and the sha256 of each file. Neither file bundles
+third-party code.
+
+The runner runs inside the JVM on these libraries, which autessa-cdk depends on and
+which ship their own license files:
+
+- GraalVM Polyglot API (org.graalvm.polyglot:polyglot): Universal Permissive License 1.0
+- GraalJS (org.graalvm.polyglot:js and the artifacts it brings in): Universal Permissive
+  License 1.0, with the licenses of its own bundled components listed in its jars

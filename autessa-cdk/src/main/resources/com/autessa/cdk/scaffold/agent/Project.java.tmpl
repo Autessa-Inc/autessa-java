@@ -1,0 +1,43 @@
+package __PACKAGE__;
+
+import com.autessa.cdk.AutessaProject;
+import com.autessa.cdk.FirewallPolicy;
+import com.autessa.cdk.Project;
+import com.autessa.cdk.Tool;
+
+/**
+ * One agent, one tool and a firewall policy.
+ *
+ * <pre>
+ * mvn autessa-cdk:test
+ * mvn autessa-cdk:chat   -Dautessa.agent=__AGENT__
+ * mvn autessa-cdk:diff   -Dautessa.stage=dev
+ * mvn autessa-cdk:deploy -Dautessa.stage=dev
+ * </pre>
+ */
+public class __CLASS__ implements AutessaProject {
+
+  @Override
+  public Project define() {
+    Project p = Project.create("__NAME__").description("An agent that looks up orders");
+
+    Tool lookup =
+        p.tool("lookup")
+            .description("Looks up an order's status by its id")
+            .source("tools/lookup.as")
+            .inputSchema(
+                "{\"type\":\"object\",\"properties\":{\"orderId\":{\"type\":\"string\",\"description\":\"The order id, like A1\"}},"
+                    + "\"required\":[\"orderId\"]}");
+
+    FirewallPolicy guard = p.firewallPolicy("guard").set("mode", "ENFORCE");
+
+    p.agent("__AGENT__")
+        .instructions(
+            "You help customers check on their orders. Look the order up with the lookup tool,"
+                + " then answer in one or two sentences.")
+        .model("small")
+        .tools(lookup)
+        .firewall(guard);
+    return p;
+  }
+}
