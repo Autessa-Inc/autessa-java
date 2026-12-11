@@ -2,7 +2,7 @@
 
 Add guardrails, redaction, retrieval, messaging, phone lines, payments and evals to your AI agent, or define a whole Autessa tenant in code. For Java developers: add one feature library, the all-in-one `autessa-sdk`, the Spring Boot starter, or the Autessa CDK.
 
-> Early release (0.x): APIs may change before 1.0, most of all in features marked *preview*. Not on Maven Central yet: [install from source](#install-before-release).
+> Early release (0.x): APIs may change before 1.0, most of all in features marked *preview*.
 
 **Docs:** https://docs.autessa.com | **Get an API key:** https://builder.autessa.com/get-api-key | See your credits and limits in [Usage & limits](https://builder.autessa.com/company/usage).
 
@@ -18,7 +18,7 @@ Import the BOM once, then add the features you use without versions:
     <dependency>
       <groupId>com.autessa</groupId>
       <artifactId>autessa-bom</artifactId>
-      <version>0.1.0-SNAPSHOT</version>
+      <version>0.1.0</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>
@@ -42,9 +42,7 @@ Or every feature in one dependency:
 </dependency>
 ```
 
-Gradle: `implementation(platform("com.autessa:autessa-bom:0.1.0-SNAPSHOT"))`, then `implementation("com.autessa:autessa-firewall")` or `implementation("com.autessa:autessa-sdk")`.
-
-Not on Maven Central yet: until release, [install from source](#install-before-release).
+Gradle: `implementation(platform("com.autessa:autessa-bom:0.1.0"))`, then `implementation("com.autessa:autessa-firewall")` or `implementation("com.autessa:autessa-sdk")`.
 
 ## Quickstart
 
@@ -127,6 +125,8 @@ Other modules: [autessa-core](autessa-core/README.md) (the client, errors, retri
 ## Spring Boot
 
 Add `autessa-spring-boot-starter` next to the features you use; each feature's bean is registered when its library is on the classpath. With Spring AI, the firewall checks every chat call automatically: the user's message before it reaches the model, each tool call before the tool runs, each tool result before the model sees it, and the model's reply (streamed or not) before it reaches the user; see [what the advisor checks](autessa-spring-boot-starter/README.md#what-the-firewall-advisor-checks).
+
+Import the [BOM](#install) and, for the Spring AI starters, the Spring AI BOM (`org.springframework.ai:spring-ai-bom`, 1.1 with Spring Boot 3.5, 2 with Spring Boot 4); the [starter's quickstart](autessa-spring-boot-starter/README.md#quickstart) shows both. Then:
 
 ```xml
 <dependency>
@@ -227,20 +227,6 @@ These work the same way in every Autessa library (Java, Python and TypeScript).
 - **Timeouts:** 30 seconds per request. Long work is a job you wait for with a `waitFor...` method.
 
 More in [autessa-core](autessa-core/README.md).
-
-## Install before release
-
-Nothing is on Maven Central yet. Build from source once, which installs every library and the BOM into your local Maven repository. The repos are private for now, so you need read access to them. Sign in first: `gh auth login`, then `gh auth setup-git`.
-
-```bash
-git clone -c core.longpaths=true https://github.com/Autessa-Inc/autessa-java
-cd autessa-java
-./mvnw install -DskipTests      # PowerShell runs this as is; in cmd: mvnw.cmd install -DskipTests
-```
-
-Your project's `0.1.0-SNAPSHOT` dependencies then resolve with no extra repository. For the Gradle plugin, also run `cd gradle-plugin`, then `./gradlew publishToMavenLocal`.
-
-After release, use the Maven Central coordinates, for example the BOM at `com.autessa:autessa-bom:0.1.0`, and drop the build step.
 
 ## Build from source
 

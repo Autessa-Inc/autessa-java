@@ -1,8 +1,6 @@
 # autessa-agents
 
 > Early release (0.x): APIs may change before 1.0.
->
-> Until release, [install from source](../README.md#install-before-release).
 
 Talk to the agents you deployed on Autessa from Java: start a conversation, keep it going, send files, images and audio. The agent's own firewall policy runs on the server.
 
@@ -32,7 +30,7 @@ Done: you'll get a text when it's out for delivery.
 <dependency>
   <groupId>com.autessa</groupId>
   <artifactId>autessa-agents</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>0.1.0</version>
 </dependency>
 ```
 

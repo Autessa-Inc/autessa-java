@@ -1,8 +1,6 @@
 # autessa-rag
 
 > Early release (0.x): APIs may change before 1.0.
->
-> Until release, [install from source](../README.md#install-before-release).
 
 Search your Autessa tables and Drive, and get back hits in one simple shape you can put straight into a prompt. Also reads and writes table rows and works with Drive files like a shell.
 
@@ -14,7 +12,7 @@ Search your Autessa tables and Drive, and get back hits in one simple shape you 
 <dependency>
   <groupId>com.autessa</groupId>
   <artifactId>autessa-rag</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>0.1.0</version>
 </dependency>
 ```
 

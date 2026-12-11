@@ -1,8 +1,6 @@
 # autessa-synth
 
 > Early release (0.x): APIs may change before 1.0.
->
-> Until release, [install from source](../README.md#install-before-release).
 
 Realistic, invented data for tests, demos and evaluations: describe what you need, get rows back. For many rows, run a job, review a batch, and download the file.
 
@@ -29,7 +27,7 @@ Expected output:
 <dependency>
   <groupId>com.autessa</groupId>
   <artifactId>autessa-synth</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>0.1.0</version>
 </dependency>
 ```
 

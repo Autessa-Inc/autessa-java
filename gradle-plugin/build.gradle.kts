@@ -6,6 +6,8 @@
 plugins {
     `java-gradle-plugin`
     `maven-publish`
+    // Publishes to the Gradle Plugin Portal: ./gradlew publishPlugins (key and secret in ~/.gradle/gradle.properties).
+    id("com.gradle.plugin-publish") version "2.2.1"
 }
 
 // One version for the whole repository: the Maven parent's, read from ../pom.xml.
@@ -98,7 +100,7 @@ publishing {
         }
     }
     repositories {
-        // Until Maven Central is set up: GitHub Packages only.
+        // GitHub Packages, for internal builds. Public releases go to the Gradle Plugin Portal (publishPlugins).
         maven {
             name = "github"
             url = uri("https://maven.pkg.github.com/Autessa-Inc/autessa-java")
