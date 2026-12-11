@@ -1,8 +1,6 @@
 # autessa-evals
 
 > Early release (0.x): APIs may change before 1.0.
->
-> Until release, [install from source](../README.md#install-before-release).
 
 Grade your agent's conversations, and attack your agent with Autessa's simulator to see what gets through. Works for Autessa agents and for your own agent behind an HTTP endpoint.
 
@@ -14,7 +12,7 @@ Grade your agent's conversations, and attack your agent with Autessa's simulator
 <dependency>
   <groupId>com.autessa</groupId>
   <artifactId>autessa-evals</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>0.1.0</version>
 </dependency>
 ```
 

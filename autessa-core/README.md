@@ -1,8 +1,6 @@
 # autessa-core
 
 > Early release (0.x): APIs may change before 1.0.
->
-> Until release, [install from source](../README.md#install-before-release).
 
 The Autessa client that every feature library is built on: your key, retries, typed errors, paging, webhook checks, and models generated from the Autessa OpenAPI spec. You only add it yourself to call an endpoint no feature library covers yet, or to verify webhooks.
 
@@ -14,7 +12,7 @@ The Autessa client that every feature library is built on: your key, retries, ty
 <dependency>
   <groupId>com.autessa</groupId>
   <artifactId>autessa-core</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>0.1.0</version>
 </dependency>
 ```
 

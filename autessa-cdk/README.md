@@ -11,17 +11,17 @@ Stop clicking the same tenant together by hand in every environment. The Autessa
 
 ## Quickstart
 
-**1. Create a project** (until release, [install from source](../README.md#install-before-release) first):
+**1. Create a project:**
 
 ```bash
-mvn com.autessa:autessa-cdk-maven-plugin:0.1.0-SNAPSHOT:init -Dautessa.template=agent -Dautessa.name=order-helper
+mvn com.autessa:autessa-cdk-maven-plugin:0.1.0:init -Dautessa.template=agent -Dautessa.name=order-helper
 cd order-helper
 ```
 
 On Windows (PowerShell):
 
 ```powershell
-mvn com.autessa:autessa-cdk-maven-plugin:0.1.0-SNAPSHOT:init "-Dautessa.template=agent" "-Dautessa.name=order-helper"
+mvn com.autessa:autessa-cdk-maven-plugin:0.1.0:init "-Dautessa.template=agent" "-Dautessa.name=order-helper"
 cd order-helper
 ```
 

@@ -21,7 +21,7 @@
   <parent>
     <groupId>com.autessa</groupId>
     <artifactId>autessa-java-parent</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.1.0</version>
   </parent>
 
   <!-- A jar with no code (only package docs), so it is a plain dependency in Maven and Gradle: no <type>pom</type>. -->
@@ -79,4 +79,32 @@
       <artifactId>autessa-synth</artifactId>
     </dependency>
   </dependencies>
+  <!-- No classes, so javadoc has nothing to document and fails. Maven Central still needs a javadoc
+       jar, so ship one that holds a short note pointing to the feature libraries. -->
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-javadoc-plugin</artifactId>
+        <configuration>
+          <skip>true</skip>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>javadoc-note</id>
+            <phase>package</phase>
+            <goals><goal>jar</goal></goals>
+            <configuration>
+              <classifier>javadoc</classifier>
+              <classesDirectory>${project.basedir}/src/main/javadoc</classesDirectory>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
 </project>

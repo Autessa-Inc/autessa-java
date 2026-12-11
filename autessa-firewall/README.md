@@ -1,8 +1,6 @@
 # autessa-firewall
 
 > Early release (0.x): APIs may change before 1.0.
->
-> Until release, [install from source](../README.md#install-before-release).
 
 The Autessa AI Application Firewall for Java, for teams putting an AI agent in front of customers or data. It checks each step of an AI conversation (what the user says, the tools the model calls, what tools return, and the model's reply) and tells you to allow, flag, challenge, ask for approval, or block. Works with any model and any framework.
 
@@ -14,7 +12,7 @@ The Autessa AI Application Firewall for Java, for teams putting an AI agent in f
 <dependency>
   <groupId>com.autessa</groupId>
   <artifactId>autessa-firewall</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>0.1.0</version>
 </dependency>
 ```
 

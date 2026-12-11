@@ -2,7 +2,7 @@
 
 Autessa in Spring Boot, for teams who want a ready bean per feature instead of wiring clients by hand: one starter, configured from `autessa.*` properties. With Spring AI, the firewall checks the user's message, tool calls, tool results and the model's reply on every chat call with no wiring code; the table below says exactly what it checks.
 
-> Early release (0.x). Not on Maven Central yet: [install from source](../README.md#install-before-release).
+> Early release (0.x).
 
 ## What the firewall advisor checks
 
@@ -28,7 +28,32 @@ Features that need more than adding the starter:
 
 ## Quickstart
 
-**1. Add the starter and the features you use** (or `autessa-sdk` for all of them), with the [BOM](../README.md#install) for versions. Here, the firewall with Spring AI on Anthropic; any Spring AI model works:
+**1. Add the starter and the features you use** (or `autessa-sdk` for all of them). Here, the firewall with Spring AI on Anthropic; any Spring AI model works.
+
+In a Spring Boot project (`spring-boot-starter-parent` 3.5 or 4), import the Spring AI BOM next to the Autessa one, so the Spring AI starters get their versions. Spring AI 1.1 goes with Spring Boot 3.5, and Spring AI 2 with Spring Boot 4:
+
+```xml
+<dependencyManagement>
+  <dependencies>
+    <dependency>
+      <groupId>org.springframework.ai</groupId>
+      <artifactId>spring-ai-bom</artifactId>
+      <version>1.1.6</version>
+      <type>pom</type>
+      <scope>import</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.autessa</groupId>
+      <artifactId>autessa-bom</artifactId>
+      <version>0.1.0</version>
+      <type>pom</type>
+      <scope>import</scope>
+    </dependency>
+  </dependencies>
+</dependencyManagement>
+```
+
+Then add the starter and the features you use:
 
 ```xml
 <dependency>

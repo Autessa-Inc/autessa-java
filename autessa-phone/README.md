@@ -1,8 +1,6 @@
 # autessa-phone
 
 > Early release (0.x): APIs may change before 1.0.
->
-> Until release, [install from source](../README.md#install-before-release).
 
 Get a phone number answered by your agent. Autessa handles the phone line, speech and voice; the "brain" can be an Autessa agent or your own service on a websocket.
 
@@ -14,7 +12,7 @@ Get a phone number answered by your agent. Autessa handles the phone line, speec
 <dependency>
   <groupId>com.autessa</groupId>
   <artifactId>autessa-phone</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>0.1.0</version>
 </dependency>
 ```
 
