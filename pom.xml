@@ -21,7 +21,7 @@
 
   <groupId>com.autessa</groupId>
   <artifactId>autessa-java-parent</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>0.1.0</version>
   <packaging>pom</packaging>
 
   <name>Autessa for Java</name>
@@ -312,6 +312,8 @@
             <configuration>
               <doclint>none</doclint>
               <quiet>true</quiet>
+              <!-- GraalJS comes in as a pom-type dependency, which javadoc's module path rejects; use the class path. -->
+              <legacyMode>true</legacyMode>
             </configuration>
             <executions>
               <execution>

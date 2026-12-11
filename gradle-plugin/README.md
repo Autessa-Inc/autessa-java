@@ -2,7 +2,7 @@
 
 The [Autessa CDK](../autessa-cdk/README.md) for Gradle (plugin id `com.autessa.cdk`): ten tasks, `autessaInit`, `autessaBuild`, `autessaDiff`, `autessaDeploy`, `autessaRollback`, `autessaDeployments`, `autessaPull`, `autessaTest`, `autessaDev` and `autessaChat`, for Java teams who keep their Autessa setup in a repo.
 
-> Early release (0.x). Not published yet: install it with publishToMavenLocal.
+> Early release (0.x).
 
 ## Quickstart
 
@@ -11,32 +11,15 @@ The [Autessa CDK](../autessa-cdk/README.md) for Gradle (plugin id `com.autessa.c
 ```kotlin
 plugins {
     java
-    id("com.autessa.cdk") version "0.1.0-SNAPSHOT"
+    id("com.autessa.cdk") version "0.1.0"
 }
 
 dependencies {
-    implementation("com.autessa:autessa-cdk:0.1.0-SNAPSHOT")
+    implementation("com.autessa:autessa-cdk:0.1.0")
 }
 ```
 
-Until release, [install from source](../README.md#install-before-release) first (including `./gradlew publishToMavenLocal` here). Then add `mavenLocal()` in `settings.gradle.kts`:
-
-```kotlin
-pluginManagement {
-    repositories {
-        mavenLocal()
-        gradlePluginPortal()
-    }
-}
-dependencyResolutionManagement {
-    repositories {
-        mavenLocal()
-        mavenCentral()
-    }
-}
-```
-
-After release, the plugin comes from the Gradle Plugin Portal and the libraries from Maven Central.
+The plugin comes from the Gradle Plugin Portal and the libraries from Maven Central.
 
 **2. Set the stage's deploy key** (a company admin creates it in Settings → Deploy keys; see [Keys](../README.md#keys)):
 
@@ -79,7 +62,6 @@ With the `java` plugin applied, the tasks compile your code first and load your 
 ## Reference
 
 The full CDK reference is in [docs/cdk-reference.md](../docs/cdk-reference.md).
-
 
 | Task | Options |
 |---|---|

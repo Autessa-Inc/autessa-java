@@ -41,7 +41,7 @@ class AutessaPluginTest {
     Files.writeString(
         dir.resolve("autessa.yaml"),
         "metadata: { name: demo }\nresources:\n  tools:\n    - { logicalId: hello, source: tools/hello.as }\n");
-    Files.writeString(dir.resolve("autessa.stages.yaml"), "stages:\n  - name: dev\n    deployKeyEnv: DK_DEV\n");
+    Files.writeString(dir.resolve("autessa.stages.yaml"), "stages:\n  - name: dev\n    tenant: tenantDev1\n    deployKeyEnv: DK_DEV\n");
     Project p = ProjectBuilder.builder().withProjectDir(dir.toFile()).build();
     p.getPlugins().apply("com.autessa.cdk");
     return p;

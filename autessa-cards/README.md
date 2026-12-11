@@ -1,8 +1,6 @@
 # autessa-cards
 
 > Early release (0.x): APIs may change before 1.0.
->
-> Until release, [install from source](../README.md#install-before-release).
 
 Let your AI agent pay from your company's prepaid balance with Agent Cards. The agent never holds a card up front: it asks to pay, Autessa checks the request (the card's limits, your company's payment rules and an optional AI review), and a person approves it by push notification when your rules say so.
 
@@ -18,7 +16,7 @@ Let your AI agent pay from your company's prepaid balance with Agent Cards. The 
 <dependency>
   <groupId>com.autessa</groupId>
   <artifactId>autessa-cards</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>0.1.0</version>
 </dependency>
 ```
 

@@ -1,8 +1,6 @@
 # autessa-approvals
 
 > Early release (0.x): APIs may change before 1.0.
->
-> Until release, [install from source](../README.md#install-before-release).
 
 Ask a person to approve something your agent wants to do (a refund, a wire, a record change) and wait for their answer. People approve or deny in Autessa.
 
@@ -14,7 +12,7 @@ Ask a person to approve something your agent wants to do (a refund, a wire, a re
 <dependency>
   <groupId>com.autessa</groupId>
   <artifactId>autessa-approvals</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>0.1.0</version>
 </dependency>
 ```
 
