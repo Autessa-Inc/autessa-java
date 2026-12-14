@@ -1,7 +1,5 @@
 # autessa-agents
 
-> Early release (0.x): APIs may change before 1.0.
-
 Talk to the agents you deployed on Autessa from Java: start a conversation, keep it going, send files, images and audio. The agent's own firewall policy runs on the server.
 
 ## Quickstart

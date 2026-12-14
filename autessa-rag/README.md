@@ -1,7 +1,5 @@
 # autessa-rag
 
-> Early release (0.x): APIs may change before 1.0.
-
 Search your Autessa tables and Drive, and get back hits in one simple shape you can put straight into a prompt. Also reads and writes table rows and works with Drive files like a shell.
 
 ## Quickstart

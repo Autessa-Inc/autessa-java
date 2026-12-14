@@ -1,7 +1,5 @@
 # autessa-phone
 
-> Early release (0.x): APIs may change before 1.0.
-
 Get a phone number answered by your agent. Autessa handles the phone line, speech and voice; the "brain" can be an Autessa agent or your own service on a websocket.
 
 ## Quickstart

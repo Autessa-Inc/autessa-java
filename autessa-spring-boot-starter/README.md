@@ -2,14 +2,12 @@
 
 Autessa in Spring Boot, for teams who want a ready bean per feature instead of wiring clients by hand: one starter, configured from `autessa.*` properties. With Spring AI, the firewall checks the user's message, tool calls, tool results and the model's reply on every chat call with no wiring code; the table below says exactly what it checks.
 
-> Early release (0.x).
-
 ## What the firewall advisor checks
 
 | Point of a turn | Checked by the advisor | If not, check it yourself with |
 |---|---|---|
 | `USER_INPUT`: the user's message | Yes, on `call()` and `stream()` | |
-| `TOOL_DEFINITIONS`: the tools on the request *(preview)* | Yes, when the request carries tools, and every tool bean at startup | |
+| `TOOL_DEFINITIONS`: the tools on the request | Yes, when the request carries tools, and every tool bean at startup | |
 | `TOOL_CALL`: a tool call the model makes | Yes, for the tools on the request, before the tool runs ([details](#the-firewall-advisor)). List protected tools in `autessa.firewall.advisor.gated-tools`: without it the server never asks for a challenge or returns DURESS at a tool call | `firewall.checkToolCall(...)` in the tool, for tools the advisor doesn't see (your own tool execution, Spring AI 2) |
 | `TOOL_RESULT`: what a tool returns | Yes, for the same tools, before the model sees it | `firewall.checkToolResult(...)` in the tool, for tools the advisor doesn't see |
 | `FINAL_RESPONSE`: the model's reply | Yes, on `call()` and `stream()` (a streamed reply is held until it's checked) | |
@@ -156,7 +154,7 @@ Each feature's bean is registered when that feature's library is on the classpat
 
 | Step | Verdict | What happens |
 |---|---|---|
-| Tool definitions *(preview)* | BLOCK naming tools | Those tools are removed from the request |
+| Tool definitions | BLOCK naming tools | Those tools are removed from the request |
 | | BLOCK naming none | The request is answered with the policy's safe reply, else the blocked message |
 | User input | BLOCK | The model is not called; the user gets the policy's safe reply, else the blocked message |
 | | CHALLENGE | The user gets the challenge prompt ("What is today's word?"), unless a `ChallengeHandler` bean answers it ([below](#completing-a-challenge)) |

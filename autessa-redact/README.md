@@ -1,7 +1,5 @@
 # autessa-redact
 
-> Early release (0.x): APIs may change before 1.0.
-
 SecurePass call redaction for Java. It removes card numbers, bank details, SSNs, health details and other sensitive data from call recordings, and gives you back the redacted audio, a transcript, and where each redaction is. It always works on the full recording.
 
 ## Quickstart
@@ -112,7 +110,7 @@ If chunks are still missing after that one resend, or no `ChunkSource` was given
 
 `getItem`, `getItemByExternalId`, `deleteItem` (deletes the audio and transcript for good), `waitForItem`, `reviewQueue()`, `getReviewMedia`, `submitReview(itemId, new RedactReviewRequest().decision(APPROVED))`.
 
-### Evidence for audits *(preview)*
+### Evidence for audits
 
 ```java
 RedactionEvidence ev = redact.getEvidence(item.getItemId(), 60);  // wait up to 60 s for the second pass

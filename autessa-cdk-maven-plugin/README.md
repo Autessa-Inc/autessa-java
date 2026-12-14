@@ -2,8 +2,6 @@
 
 The [Autessa CDK](../autessa-cdk/README.md) for Maven: ten goals, `mvn autessa-cdk:init`, `build`, `diff`, `deploy`, `rollback`, `deployments`, `pull`, `test`, `dev` and `chat`, for Java teams who keep their Autessa setup in a repo.
 
-> Early release (0.x).
-
 ## Quickstart
 
 **1. Add the plugin** (and `autessa-cdk` as a dependency, for your project class):

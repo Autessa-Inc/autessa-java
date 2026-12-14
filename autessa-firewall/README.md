@@ -1,7 +1,5 @@
 # autessa-firewall
 
-> Early release (0.x): APIs may change before 1.0.
-
 The Autessa AI Application Firewall for Java, for teams putting an AI agent in front of customers or data. It checks each step of an AI conversation (what the user says, the tools the model calls, what tools return, and the model's reply) and tells you to allow, flag, challenge, ask for approval, or block. Works with any model and any framework.
 
 ## Quickstart
@@ -65,7 +63,7 @@ Use the same `sessionId` for every call in one conversation.
 | `checkToolCall(sessionId, toolName, args)` | Before a tool runs |
 | `checkToolResult(sessionId, toolName, result)` | Before the model sees a tool's output |
 | `checkOutput(sessionId, text)` | Before the user sees the reply |
-| `checkToolDefinitions(sessionId, tools)` *(preview)* | When tools are registered: finds poisoned or changed tool definitions |
+| `checkToolDefinitions(sessionId, tools)` | When tools are registered: finds poisoned or changed tool definitions |
 | `checkVoice(sessionId, audioBytes)` | Caller audio: a cloned or synthetic voice (`pcm16_16k` unless you set `audioFormat`) |
 | `inspect(InspectRequest)` | Any phase with every option |
 
@@ -104,7 +102,7 @@ In monitor mode `r.getEnforced()` is false (`Firewall.isEnforced(r)`), and every
 
 `Firewall.safeReplyOf(r)` is the policy's own reply (`r.getSafeReply()`), or `null` when it sent none; `Firewall.safeReplyOf(r, "Sorry, I can't help with that.")` falls back to your text. `Firewall.redactedText(r)` is the text with personal data masked (`r.getRedactedText()`), or `null` when nothing was masked. Both are only advice in monitor mode: replace nothing when `Firewall.isEnforced(r)` is false.
 
-Other fields: `getReasons()`, `getFindings()` (each with `code`, `score`, `ruleName`, and for tool definitions `kind`, `toolName`, `server` and `policyAction`), `getEventId()`, `getVoice()`, `getAnomaly()`, `getDisclosure()`, and *(preview)* `getProfile()` (the profile it ran with) and `getTimingsMs()` (`total` and per-layer milliseconds).
+Other fields: `getReasons()`, `getFindings()` (each with `code`, `score`, `ruleName`, and for tool definitions `kind`, `toolName`, `server` and `policyAction`), `getEventId()`, `getVoice()`, `getAnomaly()`, `getDisclosure()`, and `getProfile()` (the profile it ran with) and `getTimingsMs()` (`total` and per-layer milliseconds).
 
 - `getReasons()` are strings, and new codes can be added, so treat unknown ones as text. Among them: `TOOL_WITHHELD` (BLOCK: a tool call for a tool the tool-definitions check withheld in the same session) and `APPROVAL_REJECTED` (BLOCK: an admin rejected this exact call).
 - `getEventId()` for `REQUIRE_APPROVAL` is the **approval ID**: an admin approves or rejects it, and the same call (session, tool and arguments) then passes or is refused. A retry while it's still pending returns the same ID.
@@ -119,7 +117,7 @@ Firewall strict = Firewall.fromEnv()
 
 The latency profile (`FAST`, `BALANCED` or `THOROUGH`: which layers run) is a setting of the policy. Each response says which one ran (`getProfile()`) and how long each layer took (`getTimingsMs()`).
 
-### Tool definitions *(preview)*
+### Tool definitions
 
 Check tool definitions when your agent registers tools. The firewall remembers each `(server, name)` the first time it sees it and flags later changes.
 
