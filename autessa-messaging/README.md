@@ -1,7 +1,5 @@
 # autessa-messaging
 
-> Early release (0.x): APIs may change before 1.0.
-
 Send SMS and email through your company's Autessa message tools: from your numbers and domains, with the same history and controls as everything else in Autessa.
 
 ## Quickstart

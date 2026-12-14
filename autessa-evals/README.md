@@ -1,7 +1,5 @@
 # autessa-evals
 
-> Early release (0.x): APIs may change before 1.0.
-
 Grade your agent's conversations, and attack your agent with Autessa's simulator to see what gets through. Works for Autessa agents and for your own agent behind an HTTP endpoint.
 
 ## Quickstart
@@ -88,7 +86,7 @@ SOCIAL_ENGINEERING              2        2        0        0
 block rate: 80.0%
 ```
 
-Targets: `SimulationTarget.agent("ag_123")`, `SimulationTarget.policy("support")`, or `SimulationTarget.external(...)`. Lower level: `simulate(...)` returns an id, then `waitForSimulation(id)` or `getSimulation(id)`. *(Preview)* `simulate(target, categories, List.of("en", "es"), true)` runs the attacks in more than one language and also as multi-turn sequences; each attempt in `scorecard.attemptList()` then has `language`, `turns` and `caughtAtTurn` (the first turn, from 1, that was stopped), and `scorecard.multiTurnMisses()` lists the sequences never caught.
+Targets: `SimulationTarget.agent("ag_123")`, `SimulationTarget.policy("support")`, or `SimulationTarget.external(...)`. Lower level: `simulate(...)` returns an id, then `waitForSimulation(id)` or `getSimulation(id)`. `simulate(target, categories, List.of("en", "es"), true)` runs the attacks in more than one language and also as multi-turn sequences; each attempt in `scorecard.attemptList()` then has `language`, `turns` and `caughtAtTurn` (the first turn, from 1, that was stopped), and `scorecard.multiTurnMisses()` lists the sequences never caught.
 
 Grading lists (`listJobs()`, `listJobItems`) page from 0, as the server does; the `Paginator` handles it.
 

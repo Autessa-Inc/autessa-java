@@ -1,8 +1,8 @@
 # Autessa for Java
 
-Add guardrails, redaction, retrieval, messaging, phone lines, payments and evals to your AI agent, or define a whole Autessa tenant in code. For Java developers: add one feature library, the all-in-one `autessa-sdk`, the Spring Boot starter, or the Autessa CDK.
+The official Java SDK for Autessa, the enterprise platform for building, securing and running AI agents in production. Add an AI firewall, PII redaction, retrieval, messaging, phone lines, payments and evals to any agent, or define your whole Autessa tenant as code with the Autessa CDK. Each library is a client for the Autessa platform: add one feature, the all-in-one `autessa-sdk` or the Spring Boot starter, and connect it with an Autessa API key.
 
-> Early release (0.x): APIs may change before 1.0, most of all in features marked *preview*.
+**Infrastructure as code:** the [Autessa CDK](autessa-cdk/README.md) defines your tables, tools, agents, apps and permissions in Java, then previews and deploys them to every environment from CI, with a [Maven plugin](autessa-cdk-maven-plugin/README.md) and a [Gradle plugin](gradle-plugin/README.md) (`id("com.autessa.cdk")`).
 
 **Docs:** https://docs.autessa.com | **Get an API key:** https://builder.autessa.com/get-api-key | See your credits and limits in [Usage & limits](https://builder.autessa.com/company/usage).
 

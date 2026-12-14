@@ -2,8 +2,6 @@
 
 The [Autessa CDK](../autessa-cdk/README.md) for Gradle (plugin id `com.autessa.cdk`): ten tasks, `autessaInit`, `autessaBuild`, `autessaDiff`, `autessaDeploy`, `autessaRollback`, `autessaDeployments`, `autessaPull`, `autessaTest`, `autessaDev` and `autessaChat`, for Java teams who keep their Autessa setup in a repo.
 
-> Early release (0.x).
-
 ## Quickstart
 
 **1. Apply the plugin** (`build.gradle.kts`):

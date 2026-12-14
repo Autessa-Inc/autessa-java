@@ -2,8 +2,6 @@
 
 Stop clicking the same tenant together by hand in every environment. The Autessa CDK is for Java teams who want their Autessa tables, AutessaScript tools, agents, React apps, phone numbers and permissions in a repo: define them in Java (or YAML), test them on your machine, preview every change, then deploy to one tenant or many.
 
-> Early release (0.x): APIs may change before 1.0.
-
 ## Before you start
 
 - Java 17 or later, and Maven 3.6.3+ or Gradle 8. Node is only needed if your project has React apps for `dev` to build.

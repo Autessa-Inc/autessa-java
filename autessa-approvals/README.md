@@ -1,7 +1,5 @@
 # autessa-approvals
 
-> Early release (0.x): APIs may change before 1.0.
-
 Ask a person to approve something your agent wants to do (a refund, a wire, a record change) and wait for their answer. People approve or deny in Autessa.
 
 ## Quickstart
