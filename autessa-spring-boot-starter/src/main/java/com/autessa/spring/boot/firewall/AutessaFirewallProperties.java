@@ -92,7 +92,7 @@ public class AutessaFirewallProperties {
      */
     private Set<String> gatedTools = new LinkedHashSet<>();
 
-    /** Preview: check tool definitions (TOOL_DEFINITIONS) when a request carries tools, and at startup. */
+    /** Check tool definitions (TOOL_DEFINITIONS) when a request carries tools, and at startup. */
     private boolean inspectToolDefinitions = true;
 
     /** When the firewall cannot be reached: true lets the request through, false (the default) blocks it. */

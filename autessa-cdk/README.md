@@ -1,5 +1,7 @@
 # autessa-cdk
 
+The Autessa CDK for Java: infrastructure as code for Autessa, with a Maven plugin and a Gradle plugin (`com.autessa.cdk`). Part of the official [Autessa Java SDK](https://github.com/Autessa-Inc/autessa-java). The same CDK is available for Python and TypeScript (see below).
+
 Stop clicking the same tenant together by hand in every environment. The Autessa CDK is for Java teams who want their Autessa tables, AutessaScript tools, agents, React apps, phone numbers and permissions in a repo: define them in Java (or YAML), test them on your machine, preview every change, then deploy to one tenant or many.
 
 ## Before you start
@@ -80,3 +82,14 @@ Using Gradle? `gradle autessaInit -Pautessa.template=agent -Pautessa.name=order-
 - [CDK reference](../docs/cdk-reference.md): every construct, test files, the local runner, stages, diff output and refusals.
 - [Maven plugin](../autessa-cdk-maven-plugin/README.md) and [Gradle plugin](../gradle-plugin/README.md): options and CI.
 - A complete project: [examples/cdk-project](../examples/cdk-project).
+
+## The Autessa CDK in every language
+
+| Language | Install | Preview, then deploy |
+|---|---|---|
+| Python | `pip install autessa-cdk` | `autessa-cdk diff --stage dev`, then `autessa-cdk deploy --stage dev` |
+| TypeScript | `npm install @autessa/cdk` | `npx autessa-cdk diff --stage dev`, then `npx autessa-cdk deploy --stage dev` |
+| Java (Maven) | `com.autessa:autessa-cdk` and the plugin `com.autessa:autessa-cdk-maven-plugin` | `mvn autessa-cdk:diff -Dautessa.stage=dev`, then `mvn autessa-cdk:deploy -Dautessa.stage=dev` |
+| Java (Gradle) | `id("com.autessa.cdk") version "0.1.0"` and `com.autessa:autessa-cdk` | `gradle autessaDiff -Pautessa.stage=dev`, then `gradle autessaDeploy -Pautessa.stage=dev` |
+
+Docs per language: [Python](https://github.com/Autessa-Inc/autessa-python/tree/main/packages/autessa-cdk), [TypeScript](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/cdk), [Java](https://github.com/Autessa-Inc/autessa-java/tree/main/autessa-cdk). A complete project to start from: [autessa-cdk-sample](https://github.com/Autessa-Inc/autessa-cdk-sample). In CI: [autessa-deploy-action](https://github.com/Autessa-Inc/autessa-deploy-action) for TypeScript and Java projects; for Python, run the two commands above in your workflow.

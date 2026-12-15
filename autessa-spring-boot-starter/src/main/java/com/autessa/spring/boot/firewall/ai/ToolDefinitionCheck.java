@@ -32,7 +32,7 @@ import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 
 /**
- * Preview: sends Spring AI tool definitions to the firewall's TOOL_DEFINITIONS check. Results are
+ * Sends Spring AI tool definitions to the firewall's TOOL_DEFINITIONS check. Results are
  * cached by the exact definitions, so the same set is only checked once; any change (a "rug pull")
  * is checked again and flagged by the firewall.
  */

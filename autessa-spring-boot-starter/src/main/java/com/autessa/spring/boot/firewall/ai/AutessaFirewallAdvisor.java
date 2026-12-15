@@ -67,7 +67,7 @@ import reactor.core.scheduler.Schedulers;
  * A Spring AI advisor that runs the Autessa firewall around every chat call.
  *
  * <ol>
- *   <li><b>Tool definitions</b> (preview): when the request carries tools, their definitions are
+ *   <li><b>Tool definitions</b>: when the request carries tools, their definitions are
  *       checked (once per distinct set). Tools the firewall blocks are removed from the request; if
  *       it blocks without naming tools, the whole request is blocked.
  *   <li><b>User input</b>: BLOCK answers with the blocked message without calling the model;
@@ -196,8 +196,8 @@ public class AutessaFirewallAdvisor implements CallAdvisor, StreamAdvisor {
    * Sessions where a challenge was answered with the duress word, and what that refuses for the rest of the
    * session. Nothing more is asked there. After a duress answer on the user's message, no tool runs; after one at a
    * tool call, that tool and the gated tools don't run. Either way they answer {@link #NOT_AVAILABLE}. In this
-   * process only, and bounded: the server switch {@code AAF_DURESS_REFUSES_ALL_CHALLENGES} is what makes it hold
-   * across restarts and instances.
+   * process only, and bounded. The Autessa firewall itself also refuses every later verification step in the session
+   * after the duress word, so the refusal holds across restarts and instances.
    */
   private final Map<String, Duress> duressSessions = Collections.synchronizedMap(
       new LinkedHashMap<String, Duress>() {

@@ -31,7 +31,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 
 /**
- * Preview: when the app starts, checks the definitions of every registered Spring AI tool ({@link
+ * When the app starts, checks the definitions of every registered Spring AI tool ({@link
  * ToolCallback} and {@link ToolCallbackProvider} beans) and logs what the firewall finds. It never
  * stops startup; the advisor enforces the verdict on each request.
  */

@@ -239,7 +239,7 @@ public final class Redact {
   }
 
   /**
-   * Preview: the signed evidence report for an item, for PCI DSS and HIPAA audits. It lists what
+   * The signed evidence report for an item, for PCI DSS and HIPAA audits. It lists what
    * was redacted (type and time span, never the values), the second-pass verification result,
    * model and rule versions, and an HMAC signature.
    */

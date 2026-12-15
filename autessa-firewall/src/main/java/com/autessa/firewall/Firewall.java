@@ -65,7 +65,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * }</pre>
  *
  * <p>Check each phase of a turn: {@link #checkInput}, {@link #checkToolCall}, {@link #checkToolResult},
- * {@link #checkOutput}, {@link #checkToolDefinitions} (preview) when tools are registered, and {@link
+ * {@link #checkOutput}, {@link #checkToolDefinitions} when tools are registered, and {@link
  * #checkVoice} for caller audio. {@link #inspect} is the general call. Each {@code check*} call also takes
  * an {@link InspectRequest} with the optional fields (policy name, subject id, origin, ...); the session id,
  * phase and content are filled in for you.
@@ -188,7 +188,7 @@ public final class Firewall {
   }
 
   /**
-   * Preview: checks the tools your agent can call, before it uses them (TOOL_DEFINITIONS). Findings have a
+   * Checks the tools your agent can call, before it uses them (TOOL_DEFINITIONS). Findings have a
    * {@code kind}: {@code TOOL_POISONING}, {@code DEFINITION_CHANGED} (the definition differs from the one
    * first seen for that server and name), {@code HIDDEN_INSTRUCTIONS} or {@code EXCESSIVE_PERMISSION}. Use
    * {@link #withheldToolNames} for the tools to hide.
@@ -544,7 +544,7 @@ public final class Firewall {
   }
 
   /**
-   * Preview: the tool definitions the firewall has pinned (read-only; company admins approve changed
+   * The tool definitions the firewall has pinned (read-only; company admins approve changed
    * definitions in the app).
    *
    * @param status {@code PINNED}, {@code CHANGED}, or {@code null} for all
