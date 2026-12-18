@@ -547,6 +547,18 @@ public final class DeployClient {
   }
 
   /**
+   * Publishes what a stage has deployed as a version of the company's Marketplace listing. Needs a deploy key with
+   * the "Publish to Marketplace" permission ({@code MARKETPLACE_PUBLISH}).
+   *
+   * @param body the request: {@code stage}, {@code slug}, the listing fields, {@code release} and the rest
+   */
+  public JsonNode publish(ObjectNode body) {
+    return client.execute(
+        ApiRequest.post("/clients/deploy/marketplace/publish").json(body).options(withSource(RequestOptions.builder()).build()).build(),
+        JsonNode.class);
+  }
+
+  /**
    * Exports the tenant as a manifest plus file links.
    *
    * @param resources logical ids or kinds to export, with what they depend on, or {@code null} for everything

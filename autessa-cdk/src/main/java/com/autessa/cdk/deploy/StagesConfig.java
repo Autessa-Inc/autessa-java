@@ -105,6 +105,16 @@ public final class StagesConfig {
     return names;
   }
 
+  /** Whether the name is a fanout group (many tenants) rather than a stage. */
+  public boolean isFanout(String name) {
+    for (JsonNode f : fanout) {
+      if (name.equals(f.path("name").asText())) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /** The stage or fanout group's variables. Needs no deploy key. */
   public Map<String, Object> variablesOf(String name) {
     for (List<JsonNode> list : List.of(stages, fanout)) {

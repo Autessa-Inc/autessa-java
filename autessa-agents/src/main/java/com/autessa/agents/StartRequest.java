@@ -30,12 +30,14 @@ public final class StartRequest {
   private final String message;
   private final String externalId;
   private final Map<String, Object> metadata;
+  private final SendOptions options;
 
   private StartRequest(Builder b) {
     this.agentId = Objects.requireNonNull(b.agentId, "agentId");
     this.message = b.message;
     this.externalId = b.externalId;
     this.metadata = b.metadata.isEmpty() ? null : Map.copyOf(b.metadata);
+    this.options = b.options;
   }
 
   public static Builder builder() {
@@ -59,11 +61,17 @@ public final class StartRequest {
     return metadata;
   }
 
+  /** Options for the first turn, or {@code null}. */
+  public SendOptions options() {
+    return options;
+  }
+
   public static final class Builder {
     private String agentId;
     private String message;
     private String externalId;
     private final Map<String, Object> metadata = new LinkedHashMap<>();
+    private SendOptions options;
 
     public Builder agentId(String agentId) {
       this.agentId = agentId;
@@ -75,14 +83,24 @@ public final class StartRequest {
       return this;
     }
 
-    /** Your own id for this conversation (a ticket or session id). */
+    /**
+     * Your own id for this conversation (a ticket or session id). The agent's tools read it as the {@code
+     * externalId} environment variable.
+     */
     public Builder externalId(String externalId) {
       this.externalId = externalId;
       return this;
     }
 
+    /** More environment variables for the agent's tools, one per key. */
     public Builder metadata(Map<String, ?> metadata) {
       this.metadata.putAll(metadata);
+      return this;
+    }
+
+    /** Options for the first turn. */
+    public Builder options(SendOptions options) {
+      this.options = options;
       return this;
     }
 

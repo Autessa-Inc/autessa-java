@@ -25,6 +25,8 @@ import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /** Short helpers for table values and filters. */
 public final class Values {
@@ -92,6 +94,22 @@ public final class Values {
 
   private static WhereGroup group(WhereGroup.LogicalOperatorEnum op, WhereCondition... conditions) {
     return new WhereGroup().logicalOperator(op).conditions(new java.util.ArrayList<>(List.of(conditions)));
+  }
+
+  /** The text of a row's text columns, one per line. */
+  public static String rowText(Map<String, ColumnValue> row) {
+    return row == null
+        ? ""
+        : row.values().stream()
+            .filter(v -> v != null && v.getTextValue() != null && !v.getTextValue().isEmpty())
+            .map(ColumnValue::getTextValue)
+            .collect(Collectors.joining("\n"));
+  }
+
+  /** One column's text, or an empty string when the row has none. */
+  public static String rowText(Map<String, ColumnValue> row, String column) {
+    ColumnValue v = row == null ? null : row.get(column);
+    return v == null || v.getTextValue() == null ? "" : v.getTextValue();
   }
 
   /** The plain Java value of a column value (text, number, boolean or set). */

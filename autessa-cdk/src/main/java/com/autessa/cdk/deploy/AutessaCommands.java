@@ -42,10 +42,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 
 /**
  * The deploy commands: {@code build}, {@code diff}, {@code deploy}, {@code rollback}, {@code
- * deployments} and {@code pull}. The Maven and Gradle plugins are thin wrappers around this class,
+ * deployments}, {@code pull} and {@code publish}. The Maven and Gradle plugins are thin wrappers around this class,
  * so they behave the same.
  *
  * <pre>{@code
@@ -715,6 +716,96 @@ public final class AutessaCommands {
       all.addAll(list);
     }
     return all;
+  }
+
+  private static final Pattern LISTING_VERSION = Pattern.compile("^\\d{1,6}\\.\\d{1,6}\\.\\d{1,6}$");
+
+  /**
+   * Publishes what a stage has deployed as a version of the company's Marketplace listing, as described in {@code
+   * autessa.listing.yaml}: the listing is created the first time, then gets a new version each time. Uses the stage's
+   * deploy key, which needs the "Publish to Marketplace" permission ({@code MARKETPLACE_PUBLISH}). One stage only: a
+   * fanout group is many tenants, and a listing comes from one.
+   *
+   * @param version the version, e.g. {@code 1.2.0}, or null for 1.0.0, then the next patch; one the listing already
+   *     has changes nothing
+   * @param changelog what changed in this version, or null
+   * @param release {@code draft} (the default when null: private to the company's listing editors), {@code company}
+   *     (shown to the company) or {@code review} (submitted; public listings wait for Autessa's review)
+   * @param notes notes for the reviewers ({@code review}), or null
+   * @throws IllegalStateException before anything is sent when the stage is a fanout group, the release or version is
+   *     not valid, or {@code autessa.listing.yaml} is missing or invalid
+   */
+  public PublishResult publish(String stage, String version, String changelog, String release, String notes) {
+    return publish(stage, version, changelog, release, notes, null);
+  }
+
+  /** Same, with the listing given here instead of read from {@code autessa.listing.yaml} (when {@code listing} is not null). */
+  public PublishResult publish(String stage, String version, String changelog, String release, String notes, Listing listing) {
+    if (stage == null || stage.isBlank() || StagesConfig.load(projectDir, stagesFile).isFanout(stage)) {
+      throw new IllegalStateException(
+          "publish takes one stage (the stage whose last deploy becomes the listing version), e.g. -Dautessa.stage=prod; not a fanout group.");
+    }
+    Listing.Release how = Listing.Release.parse(release);
+    if (version != null && !version.isBlank() && !LISTING_VERSION.matcher(version).matches()) {
+      throw new IllegalStateException("version must look like 1.2.0, not \"" + version + "\".");
+    }
+    Listing l = listing != null ? listing : Listing.load(projectDir);
+    List<DeployTarget> ts = targets(stage);
+    if (ts.size() != 1) {
+      throw new IllegalStateException("publish takes one stage, not a fanout (" + stage + " has " + ts.size() + " tenants)");
+    }
+    DeployTarget t = ts.get(0);
+    ObjectNode body = JSON.createObjectNode();
+    body.put("stage", t.stage());
+    String project = projectName();
+    if (project != null) {
+      body.put("project", project);
+    }
+    body.put("slug", l.slug());
+    putIf(body, "name", l.name());
+    putIf(body, "description", l.description());
+    putIf(body, "longDescription", l.longDescription());
+    if (l.tags() != null) {
+      l.tags().forEach(body.putArray("tags")::add);
+    }
+    putIf(body, "thumbnailUrl", l.thumbnail());
+    if (l.screenshots() != null) {
+      l.screenshots().forEach(body.putArray("previewImageUrls")::add);
+    }
+    putIf(body, "audience", l.audience());
+    putIf(body, "version", version == null || version.isBlank() ? null : version);
+    putIf(body, "changelog", changelog == null || changelog.isEmpty() ? null : changelog);
+    body.put("release", how.name());
+    putIf(body, "submissionNotes", notes == null || notes.isEmpty() ? null : notes);
+    out.accept("Publishing " + t.label() + " as " + l.slug() + (body.has("version") ? " " + version : ""));
+    PublishResult r = PublishResult.from(t.label(), deployClient(t).publish(body));
+    String what = r.unchanged() ? "already has" : r.created() ? "created with" : "published";
+    out.accept(t.label() + " -> " + r.slug() + " " + what + " version " + r.version()
+        + (r.reviewStatus() != null ? " (" + r.reviewStatus() + ")" : ""));
+    r.warnings().forEach(w -> out.accept("  warning: " + w));
+    return r;
+  }
+
+  private static void putIf(ObjectNode body, String key, String value) {
+    if (value != null) {
+      body.put(key, value);
+    }
+  }
+
+  /** The project's name (its {@code name}, {@code project} or {@code metadata.name}), or null when it can't be read. */
+  private String projectName() {
+    try {
+      ObjectNode p = ProjectLoader.load(projectDir, projectClass, classLoader);
+      for (String ptr : List.of("/name", "/project", "/metadata/name")) {
+        var n = p.at(ptr);
+        if (n.isTextual() && !n.asText().isBlank()) {
+          return n.asText();
+        }
+      }
+    } catch (RuntimeException e) {
+      // The server names the listing's project from the stage alone.
+    }
+    return null;
   }
 
   /**

@@ -38,7 +38,8 @@ public final class FirewallPolicy extends Construct {
   public static final List<String> FIREWALL_POLICY_SETTINGS = List.of(
       "agentSetting", "anomaly", "callerId", "challenge", "checkToolResults", "disclosure", "egressAllowlist", "failMode",
       "injectionThreshold", "judgeEnabled", "maxRowsReadPerRun", "mode", "profile", "rules", "safeReply",
-      "socialEngineering", "toolAllowlist", "toolDefinitions", "voiceAuthenticity", "watermark", "wordOfDay");
+      "scanEveryToolCall", "sensitiveDataOut", "session", "socialEngineering", "toolAllowlist", "toolDefinitions",
+      "toolResults", "voiceAuthenticity", "watermark", "wordOfDay");
 
   private String name;
   private final Map<String, Object> policy = new LinkedHashMap<>();

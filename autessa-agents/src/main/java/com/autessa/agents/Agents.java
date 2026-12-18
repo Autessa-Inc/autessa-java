@@ -34,6 +34,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -61,6 +62,8 @@ public final class Agents {
   private final HttpClient uploads;
   /** Which agent each conversation started here belongs to, so later calls need only the conversation id. */
   private final Map<String, String> agentOf = new ConcurrentHashMap<>();
+  /** Your own id and metadata for a new conversation, sent with its first turn. */
+  private final Map<String, Map<String, String>> firstTurn = new ConcurrentHashMap<>();
 
   public Agents(AutessaClient client) {
     this.client = Objects.requireNonNull(client, "client").forFeature("agents");
@@ -93,24 +96,48 @@ public final class Agents {
    * @return the reply, with its {@link AgentReply#conversationId()}
    */
   public AgentReply start(StartRequest request) {
-    ObjectNode body = client.json().createObjectNode();
-    body.put("agentId", request.agentId());
-    if (request.externalId() != null) {
-      body.put("externalId", request.externalId());
+    JsonNode created = open(request.agentId(), request.externalId(), request.metadata());
+    String conversationId = created.path("conversationId").asText();
+    if (request.message() == null) {
+      return new AgentReply(conversationId, null, List.of(), created);
     }
-    if (request.metadata() != null && !request.metadata().isEmpty()) {
-      body.set("metadata", client.json().valueToTree(request.metadata()));
-    }
-    JsonNode created = client.post("/clients/agents/execute-create", body, JsonNode.class);
+    return send(request.agentId(), conversationId, request.message(), List.of(), request.options());
+  }
+
+  /** Opens a conversation with no first message. Returns its id. */
+  public String create(String agentId) {
+    return create(agentId, null, null);
+  }
+
+  /**
+   * Opens a conversation with no first message. Returns its id.
+   *
+   * @param externalId your own id for it, or {@code null}. The agent's tools read it as the {@code
+   *     externalId} environment variable, from the first message this client sends
+   * @param metadata more environment variables for the agent's tools, or {@code null}
+   */
+  public String create(String agentId, String externalId, Map<String, ?> metadata) {
+    return open(requireText(agentId, "agentId"), externalId, metadata).path("conversationId").asText();
+  }
+
+  private JsonNode open(String agentId, String externalId, Map<String, ?> metadata) {
+    JsonNode created = client.post("/clients/agents/execute-create", Map.of("agentId", agentId), JsonNode.class);
     String conversationId = created.path("conversationId").asText(null);
     if (conversationId == null || conversationId.isEmpty()) {
       throw new AutessaException(0, "INVALID_RESPONSE", "The server did not return a conversationId.", null, null, null, null);
     }
-    remember(conversationId, request.agentId());
-    if (request.message() == null) {
-      return new AgentReply(conversationId, null, List.of(), created);
+    remember(conversationId, agentId);
+    Map<String, String> env = new LinkedHashMap<>();
+    if (metadata != null) {
+      metadata.forEach((k, v) -> env.put(k, String.valueOf(v)));
     }
-    return send(request.agentId(), conversationId, request.message(), List.of());
+    if (externalId != null) {
+      env.put("externalId", externalId);
+    }
+    if (!env.isEmpty()) {
+      firstTurn.put(conversationId, env);
+    }
+    return created;
   }
 
   /** Sends a message in a conversation started by this client and returns the reply. */
@@ -123,8 +150,19 @@ public final class Agents {
     return send(agentFor(conversationId), conversationId, message, attachments);
   }
 
+  /** Sends a message with per-turn options. */
+  public AgentReply send(String conversationId, String message, List<UploadedFile> attachments, SendOptions options) {
+    return send(agentFor(conversationId), conversationId, message, attachments, options);
+  }
+
   /** Sends a message in any conversation of {@code agentId}. */
   public AgentReply send(String agentId, String conversationId, String message, List<UploadedFile> attachments) {
+    return send(agentId, conversationId, message, attachments, null);
+  }
+
+  /** Sends a message in any conversation of {@code agentId}, with per-turn options ({@code null} for none). */
+  public AgentReply send(
+      String agentId, String conversationId, String message, List<UploadedFile> attachments, SendOptions options) {
     ObjectNode body = client.json().createObjectNode();
     body.put("agentId", requireText(agentId, "agentId"));
     body.put("conversationId", requireText(conversationId, "conversationId"));
@@ -138,8 +176,22 @@ public final class Agents {
     if (input.isEmpty()) {
       throw new IllegalArgumentException("Send a message or at least one attachment.");
     }
+    Map<String, String> env = new LinkedHashMap<>(firstTurn.getOrDefault(conversationId, Map.of()));
+    if (options != null) {
+      env.putAll(options.environmentVariables());
+      if (!options.promptVariables().isEmpty()) {
+        body.set("promptTemplateVariables", client.json().valueToTree(options.promptVariables()));
+      }
+      if (options.outputMode() != null) {
+        body.put("executionOutputMode", options.outputMode().name());
+      }
+    }
+    if (!env.isEmpty()) {
+      body.set("environmentVariables", client.json().valueToTree(env));
+    }
     remember(conversationId, agentId);
     JsonNode r = client.post("/clients/agents/execute", body, JsonNode.class);
+    firstTurn.remove(conversationId);
     return AgentReply.of(conversationId, r, client.json());
   }
 

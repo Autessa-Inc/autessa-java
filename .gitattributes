@@ -2,3 +2,7 @@
 *.cmd text eol=crlf
 *.bat text eol=crlf
 *.jar binary
+# The shared firewall cases are internal: never part of an archive or a public copy.
+autessa-firewall/src/test/scenarios export-ignore
+autessa-firewall/src/test/java/com/autessa/firewall/FirewallScenariosTest.java export-ignore
+autessa-spring-boot-starter/src/test/java/com/autessa/spring/boot/firewall/FirewallAdvisorScenariosTest.java export-ignore

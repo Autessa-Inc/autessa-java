@@ -1,0 +1,56 @@
+# Publishes new package versions when a release tag (vX.Y.Z) reaches this repo, or when run by hand on one.
+# Versions already on the registry are skipped. Every publish waits for an approval on the "release" environment.
+# Kept in autessa-oss (templates/release/autessa-java) and added to the public repo by `public_copy.py sync`; it is never
+# in autessa-java-internal. Setup and the release steps: autessa-oss docs/RELEASING.md.
+name: release
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  maven-central:
+    # Only the public repo itself, and only on a tag: forks and the internal copy never get here.
+    if: ${{ github.repository == 'Autessa-Inc/autessa-java' && github.ref_type == 'tag' }}
+    runs-on: ubuntu-latest
+    environment:
+      name: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+          server-id: central
+          server-username: CENTRAL_USERNAME
+          server-password: CENTRAL_PASSWORD
+          gpg-private-key: ${{ secrets.GPG_PRIVATE_KEY }}
+          gpg-passphrase: MAVEN_GPG_PASSPHRASE
+      - name: Check the version
+        id: version
+        run: |
+          V=$(./mvnw -q help:evaluate -Dexpression=project.version -DforceStdout)
+          BOM=$(./mvnw -q -f autessa-bom help:evaluate -Dexpression=project.version -DforceStdout)
+          case "$V" in *SNAPSHOT*) echo "::error::$V is a SNAPSHOT; Maven Central takes release versions only."; exit 1;; esac
+          if [ "$BOM" != "$V" ]; then echo "::error::autessa-bom is $BOM but the parent is $V."; exit 1; fi
+          if [ "$GITHUB_REF_NAME" != "v$V" ]; then echo "::error::The tag is $GITHUB_REF_NAME, but the version is $V."; exit 1; fi
+          if curl -sfI "https://repo1.maven.org/maven2/com/autessa/autessa-core/$V/autessa-core-$V.pom" >/dev/null; then
+            echo "$V is already on Maven Central; nothing to upload." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+      - name: Upload to the Central Portal
+        if: steps.version.outputs.skip != 'true'
+        run: ./mvnw -B -P release -DskipTests deploy
+        env:
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+      - if: steps.version.outputs.skip != 'true'
+        run: |
+          echo "Uploaded ${{ steps.version.outputs.version }}. It waits in the Central Portal (https://central.sonatype.com/publishing/deployments): check it and press Publish. Then run the gradle-plugin workflow on the same tag." >> "$GITHUB_STEP_SUMMARY"

@@ -33,6 +33,7 @@ import org.gradle.api.tasks.SourceSetContainer;
  *   <li>{@code autessaPull -Pautessa.stage=dev}
  *   <li>{@code autessaRollback -Pautessa.stage=prod [-Pautessa.to=<deploymentId>]}
  *   <li>{@code autessaDeployments -Pautessa.stage=prod}
+ *   <li>{@code autessaPublish -Pautessa.stage=prod [-Pautessa.listingVersion=1.2.0] [-Pautessa.release=review]}
  *   <li>{@code autessaTest [-Pautessa.beforeDeploy]}, {@code autessaDev}
  *   <li>{@code autessaChat -Pautessa.agent=Assistant [-Pautessa.models=stub]}
  *   <li>{@code autessaInit -Pautessa.template=agent -Pautessa.name=order-helper}
@@ -40,22 +41,24 @@ import org.gradle.api.tasks.SourceSetContainer;
  *
  * <p>Options: {@code -Pautessa.prune}, {@code -Pautessa.failOnWiden}, {@code -Pautessa.allowWiden}, {@code -Pautessa.allowPurchase}, {@code -Pautessa.adopt},
  * {@code -Pautessa.allowDestructive}, {@code -Pautessa.wait=false},
- * {@code -Pautessa.force}, {@code -Pautessa.resources=a,b}, {@code -Pautessa.limit=20}.
+ * {@code -Pautessa.force}, {@code -Pautessa.resources=a,b}, {@code -Pautessa.limit=20}, {@code -Pautessa.listingVersion},
+ * {@code -Pautessa.changelog}, {@code -Pautessa.release}, {@code -Pautessa.notes}.
  */
 public class AutessaPlugin implements Plugin<Project> {
 
   public static final Map<String, String> TASKS =
-      Map.of(
-          "build", "Writes .autessa/manifest.json and .autessa/files/ from your project.",
-          "diff", "Shows what deploying to -Pautessa.stage would change. WIDENS marks wider access.",
-          "deploy", "Deploys the project to -Pautessa.stage (every tenant of a fanout).",
-          "pull", "Exports -Pautessa.stage's tenant into autessa.yaml and source files.",
-          "rollback", "Rolls -Pautessa.stage back to its last good deployment (or -Pautessa.to).",
-          "deployments", "Lists recent deployments for -Pautessa.stage.",
-          "test", "Runs tests/*.test.yaml against a fake Autessa, with no account. -Pautessa.beforeDeploy runs the offline deploy checks.",
-          "dev", "Serves the project's apps locally against a fake Autessa, with sample data.",
-          "chat", "Chats with -Pautessa.agent on your machine: Autessa answers as it would the deployed agent and its tools run on a fake Autessa (-Pautessa.models=stub for stubbed replies). With -Pautessa.stage, chats with it in that stage's tenant (with the stage's deploy key).",
-          "init", "Writes a new project from -Pautessa.template=agent, named -Pautessa.name. Refuses to overwrite files.");
+      Map.ofEntries(
+          Map.entry("build", "Writes .autessa/manifest.json and .autessa/files/ from your project."),
+          Map.entry("diff", "Shows what deploying to -Pautessa.stage would change. WIDENS marks wider access."),
+          Map.entry("deploy", "Deploys the project to -Pautessa.stage (every tenant of a fanout)."),
+          Map.entry("pull", "Exports -Pautessa.stage's tenant into autessa.yaml and source files."),
+          Map.entry("rollback", "Rolls -Pautessa.stage back to its last good deployment (or -Pautessa.to)."),
+          Map.entry("deployments", "Lists recent deployments for -Pautessa.stage."),
+          Map.entry("test", "Runs tests/*.test.yaml against a fake Autessa, with no account. -Pautessa.beforeDeploy runs the offline deploy checks."),
+          Map.entry("dev", "Serves the project's apps locally against a fake Autessa, with sample data."),
+          Map.entry("chat", "Chats with -Pautessa.agent on your machine: Autessa answers as it would the deployed agent and its tools run on a fake Autessa (-Pautessa.models=stub for stubbed replies). With -Pautessa.stage, chats with it in that stage's tenant (with the stage's deploy key)."),
+          Map.entry("init", "Writes a new project from -Pautessa.template=agent, named -Pautessa.name. Refuses to overwrite files."),
+          Map.entry("publish", "Publishes what -Pautessa.stage has deployed to the Marketplace, as the listing in autessa.listing.yaml (created the first time, then a new version each time). Needs the stage's deploy key with \"Publish to Marketplace\". -Pautessa.listingVersion, -Pautessa.changelog, -Pautessa.release=draft|company|review, -Pautessa.notes."));
 
   @Override
   public void apply(Project project) {
@@ -93,6 +96,10 @@ public class AutessaPlugin implements Plugin<Project> {
         t.getAgent().set(prop(project, "autessa.agent"));
         t.getModels().set(prop(project, "autessa.models").orElse("autessa"));
         t.getAsUser().set(prop(project, "autessa.asUser"));
+        t.getListingVersion().set(prop(project, "autessa.listingVersion"));
+        t.getChangelog().set(prop(project, "autessa.changelog"));
+        t.getRelease().set(prop(project, "autessa.release"));
+        t.getNotes().set(prop(project, "autessa.notes"));
       });
     }
     // With the java plugin, load the project class from the main source set and compile first.

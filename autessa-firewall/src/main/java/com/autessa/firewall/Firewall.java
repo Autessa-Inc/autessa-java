@@ -17,6 +17,10 @@
 package com.autessa.firewall;
 
 import com.autessa.core.AutessaClient;
+import com.autessa.core.Json;
+import com.autessa.core.errors.ApiConnectionException;
+import com.autessa.core.errors.AutessaException;
+import com.autessa.core.errors.AutessaTimeoutException;
 import com.autessa.core.http.ApiRequest;
 import com.autessa.core.http.Multipart;
 import com.autessa.generated.model.FirewallChallengeStartRequest;
@@ -44,25 +48,33 @@ import com.autessa.generated.model.FirewallTotpStatusResponse;
 import com.autessa.generated.model.FirewallVoiceScoreRequest;
 import com.autessa.generated.model.FirewallVoiceScoreResponse;
 import com.autessa.generated.model.FirewallWordOfDayResponse;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.util.Base64;
+import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Function;
 
 /**
  * Autessa AI Application Firewall: checks what goes into and out of your agent.
  *
  * <pre>{@code
  * Firewall firewall = Firewall.fromEnv();
- * InspectResult verdict = firewall.checkInput("conv-1", userText);
- * if (verdict.stops()) { ... reply with Firewall.safeReplyOf(verdict, "Sorry, I can't help with that.") ... }
+ * Decision d = firewall.checkInput("support-chat-42", userText).decide();
+ * if (!d.proceed()) { ... reply with d.reply(), without calling the model ... }
  * }</pre>
+ *
+ * <p>The first argument of every check is your own conversation id. It is turned into a signed session id, started by
+ * Autessa (the key needs {@code AAF_SESSION_START}) or signed here with {@code AUTESSA_SESSION_SECRET}. Use one id per
+ * conversation, from your server's records, and the same {@code subjectId} with every check in it.
  *
  * <p>Check each phase of a turn: {@link #checkInput}, {@link #checkToolCall}, {@link #checkToolResult},
  * {@link #checkOutput}, {@link #checkToolDefinitions} when tools are registered, and {@link
@@ -72,20 +84,8 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class Firewall {
 
-  /**
-   * The actions that should stop your code when the policy enforces them, at any phase. DURESS stops only at a
-   * tool call or a tool result.
-   */
-  private static final Set<String> STOPPING = Set.of("BLOCK", "CHALLENGE", "REQUIRE_APPROVAL");
-
-  /** The phases where an enforced DURESS stops: the tool doesn't run, or its result is withheld. */
-  private static final Set<String> DURESS_STOPS_AT = Set.of("TOOL_CALL", "TOOL_RESULT");
-
-  /**
-   * What to give the model as the tool's result when a tool call or a tool result is stopped for DURESS: the
-   * same answer an Autessa agent gives. It has no code and no reason, so nothing reveals the duress.
-   */
-  public static final String NOT_AVAILABLE = "That isn't available right now.";
+  /** The environment variable with the secret that signs session ids on your own server. */
+  public static final String ENV_SESSION_SECRET = "AUTESSA_SESSION_SECRET";
 
   private static final System.Logger LOG = System.getLogger(Firewall.class.getName());
 
@@ -94,26 +94,56 @@ public final class Firewall {
 
   private static final int MAX_LOGGED_WARNINGS = 1000;
 
+  private static final ObjectMapper JSON = Json.newMapper();
+
   private final AutessaClient client;
   private final String policyName;
+  private final FirewallSessions sessions;
 
+  /** A firewall on {@code client}. It signs session ids itself when {@code AUTESSA_SESSION_SECRET} is set. */
   public Firewall(AutessaClient client) {
-    this(client, null);
+    this(client, System.getenv(ENV_SESSION_SECRET), null);
   }
 
-  private Firewall(AutessaClient client, String policyName) {
+  /**
+   * A firewall with its session settings.
+   *
+   * @param sessionSecret signs session ids on this server; {@code null} or blank lets Autessa start them
+   * @param sessionEnvironment {@code PRODUCTION} or {@code SANDBOX} for the sessions Autessa starts, or {@code null}
+   */
+  public Firewall(AutessaClient client, String sessionSecret, String sessionEnvironment) {
+    this(client, sessionSecret, sessionEnvironment, Clock.systemUTC());
+  }
+
+  Firewall(AutessaClient client, String sessionSecret, String sessionEnvironment, Clock clock) {
     this.client = Objects.requireNonNull(client, "client").forFeature("firewall");
+    this.policyName = null;
+    this.sessions = new FirewallSessions(
+        this.client,
+        sessionSecret == null || sessionSecret.isBlank() ? null : SessionSecret.parse(sessionSecret),
+        sessionEnvironment,
+        clock);
+  }
+
+  private Firewall(Firewall other, String policyName) {
+    this.client = other.client;
+    this.sessions = other.sessions;
     this.policyName = policyName;
   }
 
-  /** A firewall using {@code AUTESSA_API_KEY}. */
+  /** A firewall using {@code AUTESSA_API_KEY}, and {@code AUTESSA_SESSION_SECRET} when it is set. */
   public static Firewall fromEnv() {
     return new Firewall(AutessaClient.fromEnv());
   }
 
   /** The same firewall, using this policy whenever a request does not name one. */
   public Firewall withPolicy(String policyName) {
-    return new Firewall(client, policyName);
+    return new Firewall(this, policyName);
+  }
+
+  /** The signed session ids of your conversations. Every check uses them; you rarely need this. */
+  public FirewallSessions sessions() {
+    return sessions;
   }
 
   // ---------------------------------------------------------------- checks
@@ -125,18 +155,55 @@ public final class Firewall {
    * <p>When the response carries {@code warnings} (a check the policy turns on can't work with what you sent,
    * for example per-person checks with no {@code subjectId}), each distinct warning is logged once per process
    * at WARNING through {@link System.Logger}; see {@link #warnings}.
+   *
+   * @throws AutessaException when the step couldn't be checked. Treat it as a stop unless {@link #failModeApplies}
+   *     says your own fail setting may decide. Code {@code BAD_RESPONSE} means the answer wasn't a verdict
    */
   public InspectResult inspect(InspectRequest request) {
     Objects.requireNonNull(request, "request");
-    if (request.getPolicyName() == null && policyName != null) {
-      request.setPolicyName(policyName);
+    InspectRequest r = client.convert(client.json().valueToTree(request), InspectRequest.class);
+    if (r.getPolicyName() == null && policyName != null) {
+      r.setPolicyName(policyName);
     }
-    InspectResult result = client.post("/clients/aaf/inspect", request, InspectResult.class);
-    if (result != null) {
-      result.checkedAt(request.getPhase());
+    InspectResult result;
+    try {
+      result = inSession(r.getSessionId(), r.getSubjectId(),
+          id -> client.post("/clients/aaf/inspect", r.sessionId(id), InspectResult.class));
+    } catch (AutessaException e) {
+      throw "INVALID_RESPONSE".equals(e.getCode()) ? badResponse("The firewall's response could not be read") : e;
     }
+    if (result == null) {
+      throw badResponse("The firewall's response was empty");
+    }
+    if (result.getErrors() != null && !result.getErrors().isEmpty()) {
+      throw badResponse("The firewall's response carried errors");
+    }
+    if (result.getAction() == null || result.getAction().isBlank()) {
+      throw badResponse("The firewall's response had no action");
+    }
+    result.checkedAt(r.getPhase());
     logWarnings(result);
     return result;
+  }
+
+  /** Calls with the conversation's signed session id. An expired one is replaced once. */
+  private <T> T inSession(String conversationId, String subjectId, Function<String, T> call) {
+    String id = sessions.get(conversationId, subjectId);
+    try {
+      return call.apply(id);
+    } catch (AutessaException e) {
+      if (!"SESSION_EXPIRED".equals(e.getCode()) || FirewallSessions.isSigned(conversationId)) {
+        throw e;
+      }
+    }
+    return call.apply(sessions.renew(conversationId, subjectId, id));
+  }
+
+  /** An answer that can't be trusted. It never counts as allowed, whatever the fail setting is. */
+  static AutessaException badResponse(String what) {
+    return new AutessaException(200, "BAD_RESPONSE",
+        what + ", so it can't be trusted. Check the base URL (AUTESSA_BASE_URL) and any proxy in between.",
+        null, null, null);
   }
 
   private static void logWarnings(InspectResponse r) {
@@ -220,7 +287,7 @@ public final class Firewall {
     return inspect(r);
   }
 
-  /** A copy of {@code options} (or an empty request) with the session id and phase set. */
+  /** A copy of {@code options} (or an empty request) with the conversation id and phase set. */
   private InspectRequest request(String sessionId, String phase, InspectRequest options) {
     InspectRequest r = options == null
         ? new InspectRequest()
@@ -237,36 +304,61 @@ public final class Firewall {
   // ---------------------------------------------------------------- decision helpers
 
   /**
-   * True when your code should not go on, and the policy enforces it: the action is BLOCK, CHALLENGE or
-   * REQUIRE_APPROVAL, or DURESS at a tool call or a tool result (don't run the tool, or withhold its result;
-   * give the model {@link #NOT_AVAILABLE}). DURESS at any other phase doesn't stop: carry on normally. False
-   * in monitor mode ({@code enforced: false}) and for {@code null}. The same rule as {@code stops} in the
-   * Python and TypeScript SDKs.
+   * What to do with the step {@code r} is about. It follows the server's {@code instructions}, so your code never has
+   * to compare actions. An instruction or action this version doesn't know stops the step, as a BLOCK does. In
+   * monitor mode everything proceeds.
    *
-   * <p>Inside {@code if (stops())}, check {@link #isDuress} first: a DURESS stop has none of {@link #blocked},
-   * {@link #needsChallenge} or {@link #needsApproval} true, and must never be shown as a block, a challenge or
-   * an approval.
+   * @param phase the step's phase ({@code TOOL_CALL}, ...); {@code null} means the one an {@link InspectResult} knows
+   * @param canWaitFor what you can wait for before checking the step again. A hold you can't wait for is a BLOCK
+   */
+  public static Decision decide(InspectResponse r, String phase, Decision.Wait... canWaitFor) {
+    Objects.requireNonNull(r, "r");
+    Set<Decision.Wait> waits = EnumSet.noneOf(Decision.Wait.class);
+    waits.addAll(List.of(canWaitFor));
+    String checked = phase != null ? phase : r instanceof InspectResult ir ? ir.checkedPhase() : null;
+    return Decisions.decide(JSON.valueToTree(r), checked, waits);
+  }
+
+  /**
+   * True when the step must not go ahead as it is: the message isn't sent on, the tool doesn't run, its result or the
+   * reply is replaced, or some tools are withheld. {@link #decide} says what to do instead. False in monitor mode and
+   * for {@code null}. An action this version doesn't know stops.
    *
-   * <p>An {@link InspectResult} from this class's {@code check*} or {@link #inspect} calls knows its phase.
-   * For a response you got another way, use {@link #stops(InspectResponse, String)}.
+   * <p>An {@link InspectResult} from this class knows its phase. For a response you got another way, use {@link
+   * #stops(InspectResponse, String)}.
    */
   public static boolean stops(InspectResponse r) {
     return stops(r, null);
   }
 
-  /**
-   * Like {@link #stops(InspectResponse)}, for a response checked at {@code phase} ({@code TOOL_CALL},
-   * {@code USER_INPUT}, ...; any case): an enforced DURESS stops only when the phase is {@code TOOL_CALL} or
-   * {@code TOOL_RESULT}. A {@code null} phase means the one an {@link InspectResult} remembers.
-   */
+  /** Like {@link #stops(InspectResponse)}, for a response checked at {@code phase} ({@code TOOL_CALL}, ...). */
   public static boolean stops(InspectResponse r, String phase) {
-    if (!isEnforced(r)) {
+    if (r == null) {
       return false;
     }
-    String action = r.getAction() == null ? "ALLOW" : r.getAction();
-    String checked = phase != null ? phase : r instanceof InspectResult ir ? ir.checkedPhase() : null;
-    return STOPPING.contains(action)
-        || ("DURESS".equals(action) && checked != null && DURESS_STOPS_AT.contains(checked.toUpperCase(Locale.ROOT)));
+    Decision d = decide(r, phase);
+    return !d.proceed() || !d.withheldTools().isEmpty();
+  }
+
+  /**
+   * True when your own fail setting (fail open or closed) may decide what happens after {@code e}: only when Autessa
+   * couldn't be reached, timed out, was overloaded, or failed. False when the check must count as a stop whatever
+   * that setting says: a refused session id, an answer that isn't a verdict, a key or request problem, or an account
+   * out of credit.
+   */
+  public static boolean failModeApplies(Throwable e) {
+    if (!(e instanceof AutessaException a)) {
+      return e instanceof TimeoutException;
+    }
+    String code = a.getCode() == null ? "" : a.getCode();
+    if (code.equals("SESSION_RATE_LIMITED")) {
+      return true;
+    }
+    if (code.startsWith("SESSION_") || code.equals("BAD_RESPONSE")) {
+      return false;
+    }
+    return a instanceof ApiConnectionException || a instanceof AutessaTimeoutException
+        || a.getStatus() == 408 || a.getStatus() == 429 || a.getStatus() >= 500;
   }
 
   /**
@@ -305,85 +397,85 @@ public final class Firewall {
   }
 
   /**
-   * TOOL_DEFINITIONS: the names of the tools to withhold from the agent. Empty in monitor mode. Uses {@code
-   * withheldTools} when the server sends it (entries are {@code server/name} or {@code name}; the server's
-   * list is authoritative), else the findings that name a tool with a stopping outcome. When the whole verdict
-   * stops and nothing names a tool, every tool is withheld.
+   * TOOL_DEFINITIONS: the names of the tools to withhold from the agent. Empty in monitor mode. Follows the server's
+   * instructions and its {@code withheldTools} list (entries are {@code server/name} or {@code name}); without
+   * either, the findings that name a tool. When the definitions are stopped and nothing names a tool, every tool is
+   * withheld.
    *
    * @param tools the definitions you checked, or an empty list
    */
   public static Set<String> withheldToolNames(InspectResponse r, List<ToolDefinitionDto> tools) {
     Set<String> named = new LinkedHashSet<>();
-    if (!isEnforced(r)) {
+    if (r == null) {
       return named;
     }
     List<ToolDefinitionDto> defs = tools == null ? List.of() : tools;
-    if (r.getWithheldTools() != null) {
-      for (String entry : r.getWithheldTools()) {
-        String match = null;
-        for (ToolDefinitionDto t : defs) {
-          String srv = t.getServer() == null ? "" : t.getServer();
-          if (entry.equals(t.getName()) || entry.equals(srv + "/" + t.getName())) {
-            match = t.getName();
-            break;
-          }
+    Decision d = decide(r, "TOOL_DEFINITIONS");
+    for (String entry : d.withheldTools()) {
+      boolean found = false;
+      for (ToolDefinitionDto t : defs) {
+        if (entry.equals(t.getName()) || entry.equals(qualified(t.getServer(), t.getName()))) {
+          named.add(t.getName());
+          found = true;
         }
-        named.add(match != null ? match : entry.substring(entry.lastIndexOf('/') + 1));
       }
+      if (!found) {
+        named.add(entry.substring(entry.lastIndexOf('/') + 1));
+      }
+    }
+    if (d.proceed() || !named.isEmpty()) {
       return named;
     }
+    Set<String> all = new LinkedHashSet<>();
+    defs.forEach(t -> all.add(t.getName()));
     if (r.getFindings() != null) {
       for (var f : r.getFindings()) {
-        String name = f.getToolName();
-        if (name == null && f.getDetail() != null) {
-          for (ToolDefinitionDto t : defs) {
-            if (f.getDetail().equals(t.getName())) {
-              name = t.getName();
-              break;
-            }
-          }
-        }
-        if (name != null && (f.getAction() == null || STOPPING.contains(f.getAction()))) {
+        String name = f.getToolName() != null ? f.getToolName() : all.contains(f.getDetail()) ? f.getDetail() : null;
+        if (name != null && stopsTool(f.getAction())) {
           named.add(name);
         }
       }
     }
-    if (named.isEmpty() && STOPPING.contains(r.getAction() == null ? "ALLOW" : r.getAction())) {
-      for (ToolDefinitionDto t : defs) {
-        named.add(t.getName());
-      }
-    }
-    return named;
+    return named.isEmpty() ? all : named;
   }
 
   /**
-   * TOOL_DEFINITIONS: true when this one tool, on {@code server}, should be withheld. Always false in
-   * monitor mode. Reads {@code withheldTools}, else the findings for this server and tool with a stopping
-   * outcome.
+   * TOOL_DEFINITIONS: true when this one tool, on {@code server}, should be withheld. Always false in monitor mode.
+   * The same rules as {@link #withheldToolNames}.
    */
   public static boolean shouldWithhold(InspectResponse r, String server, String toolName) {
-    if (!isEnforced(r) || toolName == null) {
+    if (r == null || toolName == null) {
       return false;
     }
-    String srv = server == null ? "" : server;
-    if (r.getWithheldTools() != null) {
-      for (String w : r.getWithheldTools()) {
-        if (w.equals(srv + "/" + toolName) || (srv.isEmpty() && w.equals(toolName))) {
-          return true;
-        }
-      }
+    Decision d = decide(r, "TOOL_DEFINITIONS");
+    if (!d.withheldTools().isEmpty()) {
+      return d.withheldTools().contains(qualified(server, toolName)) || d.withheldTools().contains(toolName);
+    }
+    if (d.proceed()) {
       return false;
     }
+    boolean anyNamed = false;
     if (r.getFindings() != null) {
       for (var f : r.getFindings()) {
-        if (toolName.equals(f.getToolName())
-            && srv.equals(f.getServer() == null ? "" : f.getServer())
-            && (f.getAction() == null || STOPPING.contains(f.getAction()))) {
+        if (f.getToolName() == null || !stopsTool(f.getAction())) {
+          continue;
+        }
+        anyNamed = true;
+        if (qualified(f.getServer(), f.getToolName()).equals(qualified(server, toolName))) {
           return true;
         }
       }
     }
-    return false;
+    return !anyNamed;
+  }
+
+  /** One tool's own outcome in a finding: anything but ALLOW and FLAG withholds it. */
+  private static boolean stopsTool(String action) {
+    return !"ALLOW".equals(action) && !"FLAG".equals(action);
+  }
+
+  private static String qualified(String server, String name) {
+    return server == null || server.isEmpty() ? name : server + "/" + name;
   }
 
   /**
@@ -395,28 +487,24 @@ public final class Firewall {
     return r == null || r.getWarnings() == null ? List.of() : r.getWarnings();
   }
 
-  /** True when the action is BLOCK and the policy enforces it (not monitor mode). */
+  /** True when the step must not go ahead and there is nothing to wait for. */
   public static boolean blocked(InspectResponse r) {
-    return isEnforced(r) && "BLOCK".equals(r.getAction());
+    return stops(r) && waitsFor(r) == null;
   }
 
   /** True when the person must pass a challenge first ({@link InspectResponse#getChallenge()}). */
   public static boolean needsChallenge(InspectResponse r) {
-    return isEnforced(r) && "CHALLENGE".equals(r.getAction());
+    return waitsFor(r) == Decision.Wait.VERIFY;
   }
 
-  /** True when a person must approve before you continue. */
+  /** True when an admin must approve before you continue. */
   public static boolean needsApproval(InspectResponse r) {
-    return isEnforced(r) && "REQUIRE_APPROVAL".equals(r.getAction());
+    return waitsFor(r) == Decision.Wait.APPROVE;
   }
 
-  /**
-   * True when the duress word was used. Never reveal this to the person. At a tool call or a tool result
-   * {@link #stops} is also true: don't run the tool (or withhold its result), and give the model {@link
-   * #NOT_AVAILABLE}. Anywhere else, carry on normally. Your team is alerted.
-   */
-  public static boolean isDuress(InspectResponse r) {
-    return r != null && "DURESS".equals(r.getAction());
+  private static Decision.Wait waitsFor(InspectResponse r) {
+    Decision.Hold hold = r == null ? null : decide(r, null, Decision.Wait.values()).hold();
+    return hold == null ? null : hold.kind();
   }
 
   // ---------------------------------------------------------------- voice
@@ -446,16 +534,15 @@ public final class Firewall {
    * (USER_INPUT) or on a tool call (TOOL_CALL).
    *
    * <pre>{@code
-   * InspectResult verdict = firewall.checkToolCall(sessionId, "refund", args);
+   * InspectResult verdict = firewall.checkToolCall("support-chat-42", "refund", args, options);
    * if (Firewall.needsChallenge(verdict)) {
    *   String answer = askInYourOwnMaskedField(verdict.getChallenge().getPrompt());  // never through the model
-   *   ChallengeResult r = firewall.handleChallenge(verdict, answer);
-   *   if (Boolean.TRUE.equals(r.getDuress())) {
-   *     toolResult = "That isn't available right now.";              // looks verified; the tool doesn't run
-   *   } else if (r.passed()) {
-   *     verdict = firewall.checkToolCall(sessionId, "refund", args);  // now run the original request again
+   *   if (firewall.handleChallenge(verdict, answer).passed()) {
+   *     verdict = firewall.checkToolCall("support-chat-42", "refund", args, options);  // the original request, again
    *   }
    * }
+   * Decision d = verdict.decide();
+   * String toolResult = d.proceed() ? refund(args) : d.toolResult();
    * }</pre>
    *
    * <p><b>Keep the answer out of the model's history.</b> Collect it in your own input (a masked field), not as a
@@ -463,16 +550,10 @@ public final class Firewall {
    * it only to the verify endpoint and never logs it or puts it in an exception message. The model should see
    * only that the person was verified or not.
    *
-   * <p>After {@link ChallengeResult#passed()}, run the original request again with the same session id (re-check
-   * the message, or retry the tool call): the firewall remembers the person is verified for the time the policy
-   * sets. {@code FAILED} means try again ({@code getAttemptsLeft()}); {@code LOCKED} means verification is paused
-   * for this conversation; {@code PENDING} means a push approval hasn't been answered yet.
-   *
-   * <p><b>Duress.</b> A duress answer comes back {@code PASSED} with {@code getDuress()} true, so the person sees a
-   * normal pass. Don't run the step the challenge guarded, and don't check it again (the session now counts as
-   * verified, so a rerun may come back allowed): at a tool call, give the model exactly "That isn't available
-   * right now." as the tool's result, and keep refusing that step for the rest of the session. This is what an
-   * Autessa agent does. Never tell the person.
+   * <p><b>After a pass, always run the check again</b> with the same conversation id, and do what the new verdict
+   * says. A pass verifies the person; it doesn't by itself allow the step. {@code FAILED} means try again ({@code
+   * getAttemptsLeft()}); {@code LOCKED} means verification is paused for this conversation; {@code PENDING} means a
+   * push approval hasn't been answered yet.
    *
    * @param verdict the inspect response with action {@code CHALLENGE}; its {@code challenge.challengeId} is used
    * @param answer what the person typed (or the transcript of what they said)
@@ -506,7 +587,7 @@ public final class Firewall {
     return new Totp();
   }
 
-  /** The current word of the day (and duress word, when it is on). */
+  /** The current word of the day. */
   public FirewallWordOfDayResponse wordOfDay(String agentId) {
     return client.execute(
         ApiRequest.get("/clients/aaf/word-of-day").query("agentId", agentId).build(), FirewallWordOfDayResponse.class);
@@ -576,7 +657,10 @@ public final class Firewall {
     private Challenges() {}
 
     public FirewallChallengeStartResponse start(FirewallChallengeStartRequest request) {
-      return client.post("/clients/aaf/challenge/start", request, FirewallChallengeStartResponse.class);
+      FirewallChallengeStartRequest r =
+          client.convert(client.json().valueToTree(request), FirewallChallengeStartRequest.class);
+      return inSession(r.getSessionId(), r.getSubjectId(),
+          id -> client.post("/clients/aaf/challenge/start", r.sessionId(id), FirewallChallengeStartResponse.class));
     }
 
     /** Starts a challenge with the policy's default methods. */

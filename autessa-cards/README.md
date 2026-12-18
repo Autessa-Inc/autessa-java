@@ -14,7 +14,7 @@ Let your AI agent pay from your company's prepaid balance with Agent Cards. The 
 <dependency>
   <groupId>com.autessa</groupId>
   <artifactId>autessa-cards</artifactId>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
 </dependency>
 ```
 
@@ -66,6 +66,25 @@ Approved: purchase of $195.00 at Staples. card ready ••••4242, $195 limi
 - Give the model `AutessaCards.modelSummary(request)` or the request itself: neither ever carries a card number (`cardSummary` is masked).
 - Only your code calls `cardDetails(id)`, and only once per request: a second call fails with status 410.
 - `CardDetails.toString()` masks the number and the security code, so logging it by mistake doesn't leak them. Don't log `number()` or `cvc()`.
+
+## Give your agent the card tools
+
+`CardTools.of(cards)` returns the nine Agent Cards tools with a JSON Schema input, for any agent framework. Every answer is plain text with no card number in it.
+
+```java
+for (CardTool tool : CardTools.of(cards, new CardTools.Options().exclude("pay_bill"))) {
+  agent.addTool(tool.name(), tool.description(), tool.inputSchema(), tool::run);   // your framework
+}
+```
+
+## Fill a checkout
+
+With `com.microsoft.playwright:playwright` in your project, `CheckoutFiller` types an approved card into the page, including card fields in iframes. The number goes from Autessa to the page and never to a model.
+
+```java
+CheckoutFiller.Result r = CheckoutFiller.fill(page, cards.cardDetails(requestId));
+if (r.missing().isEmpty()) page.getByText("Pay").click();
+```
 
 ## Reference
 

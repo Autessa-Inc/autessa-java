@@ -117,6 +117,30 @@ class MojoTest {
   }
 
   @Test
+  void publishGoal() throws Exception {
+    Files.writeString(dir.resolve("autessa.listing.yaml"), "slug: demo-bot\nname: Demo bot\n");
+    server.onJson("POST", "/clients/deploy/marketplace/publish", "{\"slug\":\"demo-bot\",\"version\":\"1.0.1\"}");
+    PublishMojo publish = configure(new PublishMojo());
+    publish.listingVersion = "1.0.1";
+    publish.changelog = "Faster";
+    publish.release = "company";
+    publish.execute();
+    JsonNode body = server.last().json();
+    assertEquals("dk:secret", server.last().header("Authorization"));
+    assertEquals("dev", body.get("stage").asText());
+    assertEquals("demo", body.get("project").asText());
+    assertEquals("demo-bot", body.get("slug").asText());
+    assertEquals("Demo bot", body.get("name").asText());
+    assertEquals("1.0.1", body.get("version").asText());
+    assertEquals("Faster", body.get("changelog").asText());
+    assertEquals("COMPANY", body.get("release").asText());
+    publish.release = "public";
+    MojoFailureException e = assertThrows(MojoFailureException.class, publish::execute);
+    assertTrue(e.getMessage().contains("release must be draft, company or review"), e.getMessage());
+    assertEquals(1, server.requests("POST", "/clients/deploy/marketplace/publish").size());
+  }
+
+  @Test
   void deployNeedsAllowPurchaseForCostBearingChanges() throws Exception {
     Files.writeString(
         dir.resolve("autessa.stages.yaml"),

@@ -1,6 +1,6 @@
 # autessa-cdk-gradle-plugin
 
-The [Autessa CDK](../autessa-cdk/README.md) for Gradle (plugin id `com.autessa.cdk`): ten tasks, `autessaInit`, `autessaBuild`, `autessaDiff`, `autessaDeploy`, `autessaRollback`, `autessaDeployments`, `autessaPull`, `autessaTest`, `autessaDev` and `autessaChat`, for Java teams who keep their Autessa setup in a repo.
+The [Autessa CDK](../autessa-cdk/README.md) for Gradle (plugin id `com.autessa.cdk`): eleven tasks, `autessaInit`, `autessaBuild`, `autessaDiff`, `autessaDeploy`, `autessaRollback`, `autessaDeployments`, `autessaPull`, `autessaPublish`, `autessaTest`, `autessaDev` and `autessaChat`, for Java teams who keep their Autessa setup in a repo.
 
 ## Quickstart
 
@@ -9,11 +9,11 @@ The [Autessa CDK](../autessa-cdk/README.md) for Gradle (plugin id `com.autessa.c
 ```kotlin
 plugins {
     java
-    id("com.autessa.cdk") version "0.1.0"
+    id("com.autessa.cdk") version "0.2.0"
 }
 
 dependencies {
-    implementation("com.autessa:autessa-cdk:0.1.0")
+    implementation("com.autessa:autessa-cdk:0.2.0")
 }
 ```
 
@@ -69,6 +69,7 @@ The full CDK reference is in [docs/cdk-reference.md](../docs/cdk-reference.md).
 | `autessaPull` | `-Pautessa.resources=tickets,triage`, `-Pautessa.force` |
 | `autessaRollback` | `-Pautessa.to=<deploymentId>` |
 | `autessaDeployments` | `-Pautessa.limit=20` |
+| `autessaPublish` | Publishes what the stage has deployed to the Marketplace, as the listing in `autessa.listing.yaml` (created the first time, then a new version each time). One stage, not a fanout group; the stage's deploy key needs "Publish to Marketplace". `-Pautessa.listingVersion=1.2.0` (default 1.0.0, then the next patch), `-Pautessa.changelog=<text>`, `-Pautessa.release=draft` (default), `company` or `review`, `-Pautessa.notes=<text>` (for the reviewers) |
 | `autessaTest` | `-Pautessa.beforeDeploy` (the offline deploy checks), `-Pautessa.only=<name>` |
 | `autessaDev` | `-Pautessa.port=5400` |
 | `autessaChat` | `-Pautessa.agent=<logicalId>`, `-Pautessa.models=autessa` (default) or `stub`, `-Pautessa.asUser=<email>`; with `-Pautessa.stage=<name>`, chats with it in that stage's tenant, with the stage's deploy key; run with `--console=plain` |

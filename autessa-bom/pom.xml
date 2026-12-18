@@ -19,11 +19,13 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
 
+  <!-- The Gradle plugin (com.autessa.cdk) is not listed here: it is published to the Gradle Plugin Portal, not Maven
+       Central, and Gradle resolves plugins through pluginManagement, which never reads a BOM. -->
   <!-- No parent on purpose: a BOM that inherited autessa-java-parent would also pin Jackson, JUnit and Spring AI
        in every project that imports it. Keep the version equal to the parent's (versions:set updates both). -->
   <groupId>com.autessa</groupId>
   <artifactId>autessa-bom</artifactId>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
   <packaging>pom</packaging>
 
   <name>Autessa BOM</name>
@@ -97,6 +99,11 @@
       </dependency>
       <dependency>
         <groupId>com.autessa</groupId>
+        <artifactId>autessa-bank</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.autessa</groupId>
         <artifactId>autessa-cards</artifactId>
         <version>${project.version}</version>
       </dependency>
@@ -127,11 +134,6 @@
       </dependency>
       <dependency>
         <groupId>com.autessa</groupId>
-        <artifactId>autessa-cdk-gradle-plugin</artifactId>
-        <version>${project.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>com.autessa</groupId>
         <artifactId>autessa-spring-boot-starter</artifactId>
         <version>${project.version}</version>
       </dependency>
@@ -139,7 +141,8 @@
   </dependencyManagement>
 
   <distributionManagement>
-    <!-- Until Maven Central is set up, artifacts go to the organization's GitHub Packages registry only. -->
+    <!-- Plain `deploy` goes to the organization's GitHub Packages registry, for internal builds.
+         Public releases go to Maven Central with the release profile below. -->
     <repository>
       <id>github</id>
       <name>GitHub Packages</name>

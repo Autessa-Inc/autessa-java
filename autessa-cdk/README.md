@@ -7,21 +7,21 @@ Stop clicking the same tenant together by hand in every environment. The Autessa
 ## Before you start
 
 - Java 17 or later, and Maven 3.6.3+ or Gradle 8. Node is only needed if your project has React apps for `dev` to build.
-- A deploy key for the tenant. A company admin creates it in Autessa under Settings → Deploy keys: "Preview changes" lets it run `diff`, and "Deploy" lets it run `deploy`. See [Keys](../README.md#keys).
+- A deploy key for the tenant. A company admin creates it in Autessa under Settings → Deploy keys: "Preview changes" lets it run `diff`, "Deploy" lets it run `deploy`, and "Publish to Marketplace" lets it run `publish`. See [Keys](../README.md#keys).
 
 ## Quickstart
 
 **1. Create a project:**
 
 ```bash
-mvn com.autessa:autessa-cdk-maven-plugin:0.1.0:init -Dautessa.template=agent -Dautessa.name=order-helper
+mvn com.autessa:autessa-cdk-maven-plugin:0.2.0:init -Dautessa.template=agent -Dautessa.name=order-helper
 cd order-helper
 ```
 
 On Windows (PowerShell):
 
 ```powershell
-mvn com.autessa:autessa-cdk-maven-plugin:0.1.0:init "-Dautessa.template=agent" "-Dautessa.name=order-helper"
+mvn com.autessa:autessa-cdk-maven-plugin:0.2.0:init "-Dautessa.template=agent" "-Dautessa.name=order-helper"
 cd order-helper
 ```
 
@@ -75,7 +75,7 @@ Using Gradle? `gradle autessaInit -Pautessa.template=agent -Pautessa.name=order-
 
 ## Commands
 
-`init`, `build`, `diff`, `deploy`, `rollback`, `deployments`, `pull`, `test`, `dev` and `chat`, the same in Maven (`mvn autessa-cdk:<command>`), Gradle (`gradle autessa<Command>`) and Java (`AutessaCommands`). `chat` talks to an agent with its tools running on your machine; it needs a developer key made by a company admin (the free key from [Get a free API key](https://builder.autessa.com/get-api-key), if you signed up yourself) or an API key with the "Run agents locally" permission, or `-Dautessa.models=stub` for stubbed replies.
+`init`, `build`, `diff`, `deploy`, `rollback`, `deployments`, `pull`, `publish`, `test`, `dev` and `chat`, the same in Maven (`mvn autessa-cdk:<command>`), Gradle (`gradle autessa<Command>`) and Java (`AutessaCommands`). `chat` talks to an agent with its tools running on your machine; it needs a developer key made by a company admin (the free key from [Get a free API key](https://builder.autessa.com/get-api-key), if you signed up yourself) or an API key with the "Run agents locally" permission, or `-Dautessa.models=stub` for stubbed replies.
 
 ## Learn more
 
@@ -90,6 +90,6 @@ Using Gradle? `gradle autessaInit -Pautessa.template=agent -Pautessa.name=order-
 | Python | `pip install autessa-cdk` | `autessa-cdk diff --stage dev`, then `autessa-cdk deploy --stage dev` |
 | TypeScript | `npm install @autessa/cdk` | `npx autessa-cdk diff --stage dev`, then `npx autessa-cdk deploy --stage dev` |
 | Java (Maven) | `com.autessa:autessa-cdk` and the plugin `com.autessa:autessa-cdk-maven-plugin` | `mvn autessa-cdk:diff -Dautessa.stage=dev`, then `mvn autessa-cdk:deploy -Dautessa.stage=dev` |
-| Java (Gradle) | `id("com.autessa.cdk") version "0.1.0"` and `com.autessa:autessa-cdk` | `gradle autessaDiff -Pautessa.stage=dev`, then `gradle autessaDeploy -Pautessa.stage=dev` |
+| Java (Gradle) | `id("com.autessa.cdk") version "0.2.0"` and `com.autessa:autessa-cdk` | `gradle autessaDiff -Pautessa.stage=dev`, then `gradle autessaDeploy -Pautessa.stage=dev` |
 
 Docs per language: [Python](https://github.com/Autessa-Inc/autessa-python/tree/main/packages/autessa-cdk), [TypeScript](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/cdk), [Java](https://github.com/Autessa-Inc/autessa-java/tree/main/autessa-cdk). A complete project to start from: [autessa-cdk-sample](https://github.com/Autessa-Inc/autessa-cdk-sample). In CI: [autessa-deploy-action](https://github.com/Autessa-Inc/autessa-deploy-action) for TypeScript and Java projects; for Python, run the two commands above in your workflow.

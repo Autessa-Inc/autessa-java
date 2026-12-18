@@ -21,7 +21,7 @@
   <parent>
     <groupId>com.autessa</groupId>
     <artifactId>autessa-java-parent</artifactId>
-    <version>0.1.0</version>
+    <version>0.2.0</version>
   </parent>
 
   <artifactId>autessa-cards</artifactId>
@@ -37,6 +37,22 @@
     <dependency>
       <groupId>com.autessa</groupId>
       <artifactId>autessa-core</artifactId>
+    </dependency>
+    <!-- Only for CheckoutFiller, for projects that already use Playwright. Never brought in for anyone else. -->
+    <dependency>
+      <groupId>com.microsoft.playwright</groupId>
+      <artifactId>playwright</artifactId>
+      <optional>true</optional>
+      <exclusions>
+        <exclusion>
+          <groupId>com.microsoft.playwright</groupId>
+          <artifactId>driver</artifactId>
+        </exclusion>
+        <exclusion>
+          <groupId>com.microsoft.playwright</groupId>
+          <artifactId>driver-bundle</artifactId>
+        </exclusion>
+      </exclusions>
     </dependency>
     <dependency>
       <groupId>com.autessa</groupId>

@@ -36,6 +36,7 @@ public final class OpenApi31To30 {
   public static void main(String[] args) throws Exception {
     ObjectMapper mapper = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
     ObjectNode root = (ObjectNode) mapper.readTree(new File(args[0]));
+    writeFirewallActions(mapper, root, new File(args[1]).getAbsoluteFile().getParentFile());
     root.put("openapi", "3.0.3");
     root.remove("webhooks");
     root.remove("jsonSchemaDialect");
@@ -55,6 +56,17 @@ public final class OpenApi31To30 {
     File out = new File(args[1]);
     out.getParentFile().mkdirs();
     mapper.writeValue(out, root);
+  }
+
+  /** What each firewall action does at each phase, as a resource the firewall module reads at run time. */
+  private static void writeFirewallActions(ObjectMapper mapper, ObjectNode root, File dir) throws Exception {
+    JsonNode actions = root.get("x-autessa-firewall-actions");
+    if (actions == null) {
+      throw new IllegalStateException("The spec has no x-autessa-firewall-actions");
+    }
+    File out = new File(dir, "resources/com/autessa/core/firewall-actions.json");
+    out.getParentFile().mkdirs();
+    mapper.writeValue(out, actions);
   }
 
   /**
@@ -210,8 +222,8 @@ public final class OpenApi31To30 {
   /** The spec's component schemas, so a union branch written as a $ref is judged by the schema it names. */
   private static JsonNode components;
 
-  private static boolean mixesObjectAndPrimitive(ArrayNode branches) {
-    boolean object = false;
+  private static boolean mixesStructureAndPrimitive(ArrayNode branches) {
+    boolean structure = false;
     boolean primitive = false;
     for (JsonNode b : branches) {
       JsonNode resolved = b;
@@ -220,10 +232,10 @@ public final class OpenApi31To30 {
         resolved = components.path(ref.substring("#/components/schemas/".length()));
       }
       String t = resolved.path("type").asText("");
-      object |= t.equals("object");
+      structure |= t.equals("object") || t.equals("array");
       primitive |= t.equals("integer") || t.equals("number") || t.equals("string") || t.equals("boolean");
     }
-    return object && primitive;
+    return structure && primitive;
   }
 
   private static void convert(JsonNode node) {
@@ -307,10 +319,10 @@ public final class OpenApi31To30 {
         }
       }
     }
-    // A oneOf/anyOf that mixes an object with a primitive (e.g. a channel map or a bare count) has no Java
+    // A oneOf/anyOf that mixes an object or a list with a primitive (e.g. a channel map or a bare count) has no Java
     // union the native generator can write; leave it untyped (Object) and keep the description.
     for (String union : new String[] {"oneOf", "anyOf"}) {
-      if (obj.get(union) instanceof ArrayNode branches && mixesObjectAndPrimitive(branches)) {
+      if (obj.get(union) instanceof ArrayNode branches && mixesStructureAndPrimitive(branches)) {
         obj.remove(union);
       }
     }

@@ -10,7 +10,7 @@ Grade your agent's conversations, and attack your agent with Autessa's simulator
 <dependency>
   <groupId>com.autessa</groupId>
   <artifactId>autessa-evals</artifactId>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
 </dependency>
 ```
 
@@ -61,7 +61,8 @@ true MET
 | `grade(EvalGradeRequest)` | With `evaluationNotes` and `externalId` |
 | `createJob(EvalCreateJobRequest)` | Many conversations in the background. Keep `getWebhookSecret()`: it is returned only here |
 | `waitForJob(jobId)`, `getJob`, `listJobs()`, `listJobItems(jobId, status)` | Lists are paged |
-| `getItem`, `getItemByExternalId` | |
+| `gradeAll(transcripts)` | Grades many, waits, and returns every finished item in the order submitted |
+| `getItem`, `waitForItem`, `getItemByExternalId` | |
 | `parseJobWebhook(rawBody, signature, timestamp, secret)` | Verifies the "job completed" webhook and returns the job |
 
 ### Attack simulator

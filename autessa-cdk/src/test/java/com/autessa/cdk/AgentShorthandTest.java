@@ -188,6 +188,17 @@ class AgentShorthandTest {
   }
 
   @Test
+  void everyFirewallSettingInTheApiSpecIsKnown() throws Exception {
+    java.util.Set<String> settings = new java.util.TreeSet<>();
+    new com.fasterxml.jackson.databind.ObjectMapper()
+        .readTree(java.nio.file.Path.of("..", "openapi", "autessa-openapi.json").toFile())
+        .at("/components/schemas/FirewallPolicy/properties").fieldNames().forEachRemaining(settings::add);
+    // Both hold ids that mean nothing in another company, so a deploy leaves them out.
+    settings.removeAll(java.util.List.of("eventsTableId", "tools"));
+    assertEquals(settings, new java.util.TreeSet<>(FirewallPolicy.FIREWALL_POLICY_SETTINGS));
+  }
+
+  @Test
   void badValuesAreRefused() {
     Project p = Project.create("desk");
     Agent a = p.agent("A");

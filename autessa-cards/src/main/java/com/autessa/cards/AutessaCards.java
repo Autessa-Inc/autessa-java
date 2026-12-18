@@ -177,7 +177,20 @@ public final class AutessaCards {
   public AgentCardIntent waitForDecision(String id, Duration timeout) {
     Objects.requireNonNull(timeout, "timeout");
     long started = System.nanoTime();
-    long deadline = started + timeout.toNanos();
+    AgentCardIntent r = latest(id, timeout);
+    if (!isDecided(r)) {
+      throw new AutessaTimeoutException(
+          "Payment request " + id + " had no decision after " + timeout.toSeconds() + " s",
+          Map.of(
+              "waitedMs", (System.nanoTime() - started) / 1_000_000L,
+              "status", String.valueOf(r == null ? null : r.getStatus())));
+    }
+    return r;
+  }
+
+  /** The request once decided, or as it is when {@code timeout} has passed. */
+  AgentCardIntent latest(String id, Duration timeout) {
+    long deadline = System.nanoTime() + timeout.toNanos();
     while (true) {
       long now = System.nanoTime();
       int wait = (int) Math.min(MAX_WAIT_SECONDS, Math.max(0, (deadline - now) / 1_000_000_000L));
@@ -187,9 +200,7 @@ public final class AutessaCards {
       }
       long after = System.nanoTime();
       if (after - deadline >= 0) {
-        throw new AutessaTimeoutException(
-            "Payment request " + id + " had no decision after " + timeout.toSeconds() + " s",
-            Map.of("waitedMs", (after - started) / 1_000_000L, "status", String.valueOf(r == null ? null : r.getStatus())));
+        return r;
       }
       if (after - now < 1_000_000_000L) {
         // The server answered at once without a decision: don't call it again in a tight loop.

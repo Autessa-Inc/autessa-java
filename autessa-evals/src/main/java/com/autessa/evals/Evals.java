@@ -18,6 +18,7 @@ package com.autessa.evals;
 
 import com.autessa.core.AutessaClient;
 import com.autessa.core.Waiter;
+import com.autessa.core.errors.AutessaException;
 import com.autessa.core.http.ApiRequest;
 import com.autessa.core.pagination.Pagination;
 import com.autessa.core.pagination.Paginator;
@@ -41,7 +42,9 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -145,6 +148,60 @@ public final class Evals {
         timeout,
         client.sleeper(),
         "Grading job " + jobId);
+  }
+
+  /** Waits until one item is graded: COMPLETED or FAILED. */
+  public EvalItem waitForItem(String itemId) {
+    return waitForItem(itemId, Waiter.DEFAULT_INTERVAL.multipliedBy(5), DEFAULT_TIMEOUT);
+  }
+
+  public EvalItem waitForItem(String itemId, Duration interval, Duration timeout) {
+    return Waiter.poll(
+        () -> getItem(itemId), Evals::isGraded, interval, timeout, client.sleeper(), "Grading item " + itemId);
+  }
+
+  private static boolean isGraded(EvalItem item) {
+    return item != null
+        && (item.getStatus() == EvalItem.StatusEnum.COMPLETED || item.getStatus() == EvalItem.StatusEnum.FAILED);
+  }
+
+  /** Grades many conversations and waits; see {@link #gradeAll(List, Duration, Duration)}. */
+  public GradedJob gradeAll(List<EvalGradeRequest> transcripts) {
+    return gradeAll(transcripts, Waiter.DEFAULT_INTERVAL.multipliedBy(5), DEFAULT_TIMEOUT);
+  }
+
+  /**
+   * Grades many conversations and returns every finished item, in the order submitted. One whose
+   * {@code externalId} was graded before is not graded again: its earlier result takes its place, so
+   * the items can hold some the new job does not.
+   *
+   * @param timeout how long each wait may take
+   */
+  public GradedJob gradeAll(List<EvalGradeRequest> transcripts, Duration interval, Duration timeout) {
+    EvalCreateJobResponse created = createJob(new EvalCreateJobRequest().transcripts(new ArrayList<>(transcripts)));
+    String jobId = created.getJob() == null ? null : created.getJob().getJobId();
+    if (jobId == null) {
+      throw new AutessaException(0, "INVALID_RESPONSE", "The server did not return a jobId.", null, null, null);
+    }
+    EvalJob job = waitForJob(jobId, interval, timeout);
+    Map<String, EvalItem> finished = new LinkedHashMap<>();
+    for (EvalItem item : listJobItems(jobId, null)) {
+      finished.put(item.getItemId(), item);
+    }
+    List<EvalItem> items = new ArrayList<>();
+    for (EvalItem submitted : created.getItems() == null ? List.<EvalItem>of() : created.getItems()) {
+      EvalItem item = finished.remove(submitted.getItemId());
+      if (item == null) {
+        // Graded by an earlier job, which may still be running.
+        item =
+            isGraded(submitted) || submitted.getItemId() == null
+                ? submitted
+                : waitForItem(submitted.getItemId(), interval, timeout);
+      }
+      items.add(item);
+    }
+    items.addAll(finished.values());
+    return new GradedJob(job, List.copyOf(items));
   }
 
   /**

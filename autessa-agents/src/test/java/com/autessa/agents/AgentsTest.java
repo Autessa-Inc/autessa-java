@@ -59,8 +59,7 @@ class AgentsTest {
 
       RecordedRequest create = server.requests("POST", "/clients/agents/execute-create").get(0);
       assertEquals("agt_1", create.query().get("resourceId"));
-      assertEquals("ticket-9", create.json().get("externalId").asText());
-      assertEquals("pro", create.json().at("/metadata/plan").asText());
+      assertEquals("{\"agentId\":\"agt_1\"}", create.bodyText());
       assertEquals(MockAutessaServer.TEST_KEY, create.header("Authorization"));
       assertTrue(create.header("User-Agent").endsWith("(agents)"));
 
@@ -68,6 +67,8 @@ class AgentsTest {
       assertEquals("conv_1", exec.get("conversationId").asText());
       assertEquals("TEXT", exec.at("/input/0/inputType").asText());
       assertEquals("Where is A1?", exec.at("/input/0/content").asText());
+      assertEquals("ticket-9", exec.at("/environmentVariables/externalId").asText());
+      assertEquals("pro", exec.at("/environmentVariables/plan").asText());
 
       // Later calls need only the conversation id.
       agents.send("conv_1", "Thanks");
@@ -172,6 +173,29 @@ class AgentsTest {
       assertEquals(403, e.getStatus());
       assertEquals("UPLOAD_FAILED", e.getCode());
       assertThrows(AuthException.class, () -> agents.start("agt_1", "hi"));
+    }
+  }
+
+  @Test
+  void yourIdGoesOutOnceAndTurnOptionsAreSent() {
+    try (MockAutessaServer server = MockAutessaServer.start()) {
+      server.onJson("POST", "/clients/agents/execute-create", "{\"conversationId\":\"conv_9\"}");
+      server.onJson("POST", "/clients/agents/execute", REPLY);
+      server.onJson("POST", "/clients/agents/revive-conversation", "{\"conversationId\":\"conv_9\",\"status\":\"IN_PROGRESS\"}");
+      Agents agents = new Agents(server.client());
+      String id = agents.create("agt_9", "ticket-9", Map.of("vip", true));
+      agents.send(id, "one", java.util.List.of(),
+          new SendOptions().environmentVariable("region", "west").promptVariable("tone", "brief").outputMode(SendOptions.OutputMode.TEXT));
+      JsonNode first = server.last().json();
+      assertEquals("ticket-9", first.at("/environmentVariables/externalId").asText());
+      assertEquals("true", first.at("/environmentVariables/vip").asText());
+      assertEquals("west", first.at("/environmentVariables/region").asText());
+      assertEquals("brief", first.at("/promptTemplateVariables/tone").asText());
+      assertEquals("TEXT", first.get("executionOutputMode").asText());
+      agents.send(id, "two");
+      assertTrue(server.last().json().path("environmentVariables").isMissingNode());
+      assertTrue(server.last().json().path("executionOutputMode").isMissingNode());
+      assertEquals("IN_PROGRESS", agents.conversation("agt_9", id).revive().getStatus());
     }
   }
 }

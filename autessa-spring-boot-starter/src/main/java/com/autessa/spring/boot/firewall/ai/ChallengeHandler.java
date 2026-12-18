@@ -22,9 +22,9 @@ import java.util.Optional;
 
 /**
  * Optional: lets {@link AutessaFirewallAdvisor} complete a firewall challenge ("What is today's word?") instead
- * of stopping the turn, on the user's message or at a tool call. Declare one bean; the advisor asks it for the
- * person's answer and verifies it with {@link com.autessa.firewall.Firewall#handleChallenge}. On a pass it runs the
- * original request (user's message), or checks the tool call again and runs it (tool call).
+ * of stopping the step, on the user's message or at a tool call. Declare one bean; the advisor asks it for the
+ * person's answer and verifies it with {@link com.autessa.firewall.Firewall#handleChallenge}. On a pass it checks the
+ * same step again and does what the new answer says.
  *
  * <pre>{@code
  * @Bean
@@ -35,15 +35,8 @@ import java.util.Optional;
  *
  * <p><b>Collect the answer in your own input, not as a chat message.</b> The advisor sends it only to the verify
  * endpoint: it never goes into the prompt, a tool's arguments, the conversation history or a log. Return {@link
- * Optional#empty()} to decline; the advisor then behaves as it does without a handler: the turn ends and the reply
- * is the challenge prompt (on the user's message the model isn't called; at a tool call the tool doesn't run). A
- * wrong answer or a failed verify call behave the same way.
- *
- * <p>A duress answer is reported as verified (the advisor's {@code CHALLENGE_RESULT} has {@code passed()} and
- * {@code getDuress()} true, for you only), but the step it guarded doesn't run: on the user's message the reply is
- * "That isn't available right now."; at a tool call the model gets that as the tool's result. For the rest of the
- * session a later challenge gets that answer without asking again, and the protected tools answer it instead of
- * running. This is what an Autessa agent does, so whoever is watching can't tell a duress answer from a normal one.
+ * Optional#empty()} to decline. A declined challenge, a wrong answer or a failed verify call stops the step, as it
+ * does without a handler: the person gets the policy's safe reply, or the model is told the tool can't be used.
  */
 @FunctionalInterface
 public interface ChallengeHandler {

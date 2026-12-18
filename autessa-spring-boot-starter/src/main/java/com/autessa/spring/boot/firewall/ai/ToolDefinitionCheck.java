@@ -18,6 +18,7 @@ package com.autessa.spring.boot.firewall.ai;
 
 import com.autessa.core.Json;
 import com.autessa.firewall.Firewall;
+import com.autessa.generated.model.InspectRequest;
 import com.autessa.generated.model.InspectResponse;
 import com.autessa.generated.model.ToolDefinitionDto;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -57,16 +58,23 @@ public final class ToolDefinitionCheck {
     this.server = server;
   }
 
-  /** Checks the callbacks' definitions (cached). Returns {@code null} when there are none. */
-  public InspectResponse check(String sessionId, List<ToolCallback> callbacks) {
+  /** The name the tools are sent under. */
+  public String server() {
+    return server;
+  }
+
+  /**
+   * Checks the callbacks' definitions (cached). Returns {@code null} when there are none.
+   *
+   * @param subjectId the end user's id, or {@code null}
+   */
+  public InspectResponse check(String sessionId, String subjectId, List<ToolCallback> callbacks) {
     if (callbacks == null || callbacks.isEmpty()) {
       return null;
     }
-    List<ToolDefinitionDto> defs = new ArrayList<>();
     StringBuilder key = new StringBuilder();
     for (ToolCallback cb : callbacks) {
       ToolDefinition d = cb.getToolDefinition();
-      defs.add(Firewall.toolDefinition(server, d.name(), d.description(), schema(d.inputSchema())));
       key.append(d.name()).append('\u0000').append(d.description()).append('\u0000').append(d.inputSchema()).append('\u0001');
     }
     String k = key.toString();
@@ -74,18 +82,27 @@ public final class ToolDefinitionCheck {
     if (cached != null) {
       return cached;
     }
-    InspectResponse r = firewall.checkToolDefinitions(sessionId, defs);
+    InspectResponse r = firewall.checkToolDefinitions(
+        sessionId, definitions(callbacks), new InspectRequest().subjectId(subjectId));
     cache.put(k, r);
     return r;
   }
 
   /**
-   * The tool names to withhold: {@link Firewall#withheldToolNames} without the definitions, so a verdict
-   * that stops without naming a tool gives an empty set (the advisor then answers the whole request). Empty
-   * in monitor mode.
+   * The names of the tools the model must not get: all of them when the verdict stops without naming one, and none in
+   * monitor mode. See {@link Firewall#withheldToolNames}.
    */
-  public static Set<String> flaggedTools(InspectResponse r) {
-    return Firewall.withheldToolNames(r, List.of());
+  public Set<String> withheld(InspectResponse r, List<ToolCallback> callbacks) {
+    return Firewall.withheldToolNames(r, definitions(callbacks));
+  }
+
+  private List<ToolDefinitionDto> definitions(List<ToolCallback> callbacks) {
+    List<ToolDefinitionDto> defs = new ArrayList<>();
+    for (ToolCallback cb : callbacks) {
+      ToolDefinition d = cb.getToolDefinition();
+      defs.add(Firewall.toolDefinition(server, d.name(), d.description(), schema(d.inputSchema())));
+    }
+    return defs;
   }
 
   private static Map<String, Object> schema(String json) {

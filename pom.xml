@@ -21,7 +21,7 @@
 
   <groupId>com.autessa</groupId>
   <artifactId>autessa-java-parent</artifactId>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
   <packaging>pom</packaging>
 
   <name>Autessa for Java</name>
@@ -61,6 +61,7 @@
     <module>autessa-phone</module>
     <module>autessa-evals</module>
     <module>autessa-approvals</module>
+    <module>autessa-bank</module>
     <module>autessa-cards</module>
     <module>autessa-agents</module>
     <module>autessa-synth</module>
@@ -82,6 +83,8 @@
     <spring-boot.version>3.5.15</spring-boot.version>
     <spring-ai.version>1.1.6</spring-ai.version>
     <json-schema-validator.version>1.5.8</json-schema-validator.version>
+    <!-- autessa-cards' CheckoutFiller only, and optional there. -->
+    <playwright.version>1.66.0</playwright.version>
     <maven.version>3.9.9</maven.version>
     <maven-plugin-tools.version>3.15.1</maven-plugin-tools.version>
     <!-- Build time only (the starter's autessa.* property metadata); the JSON it writes is the same for Boot 3 and 4. -->
@@ -103,6 +106,11 @@
         <version>${junit.version}</version>
         <type>pom</type>
         <scope>import</scope>
+      </dependency>
+      <dependency>
+        <groupId>com.microsoft.playwright</groupId>
+        <artifactId>playwright</artifactId>
+        <version>${playwright.version}</version>
       </dependency>
       <dependency>
         <groupId>org.springframework.ai</groupId>
@@ -171,6 +179,11 @@
       <dependency>
         <groupId>com.autessa</groupId>
         <artifactId>autessa-approvals</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.autessa</groupId>
+        <artifactId>autessa-bank</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>
@@ -280,7 +293,8 @@
   </build>
 
   <distributionManagement>
-    <!-- Until Maven Central is set up, artifacts go to the organization's GitHub Packages registry only. -->
+    <!-- Plain `deploy` goes to the organization's GitHub Packages registry, for internal builds.
+         Public releases go to Maven Central with the release profile below. -->
     <repository>
       <id>github</id>
       <name>GitHub Packages</name>

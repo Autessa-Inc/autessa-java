@@ -2121,7 +2121,10 @@ var AutessaHarness = (() => {
           name: t.name ?? null,
           merchantName: t.merchantName ?? null,
           pending: t.pending === true,
-          category: t.category ?? null
+          category: t.category ?? null,
+          originalDescription: t.originalDescription ?? null,
+          accountOwner: t.accountOwner ?? null,
+          counterparty: t.counterparty ?? null
         })),
         modified: [],
         removed: [],

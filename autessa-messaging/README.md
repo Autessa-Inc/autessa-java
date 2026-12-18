@@ -10,7 +10,7 @@ Send SMS and email through your company's Autessa message tools: from your numbe
 <dependency>
   <groupId>com.autessa</groupId>
   <artifactId>autessa-messaging</artifactId>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
 </dependency>
 ```
 

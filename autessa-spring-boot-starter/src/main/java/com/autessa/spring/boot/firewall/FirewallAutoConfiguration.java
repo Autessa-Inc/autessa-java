@@ -34,7 +34,11 @@ public class FirewallAutoConfiguration {
   @Bean
   @ConditionalOnMissingBean
   public Firewall autessaFirewall(AutessaClient client, AutessaFirewallProperties props) {
-    Firewall f = new Firewall(client);
+    String secret = props.getSessionSecret();
+    if (secret == null || secret.isBlank()) {
+      secret = System.getenv(Firewall.ENV_SESSION_SECRET);
+    }
+    Firewall f = new Firewall(client, secret, props.getSessionEnvironment());
     if (props.getPolicyName() != null && !props.getPolicyName().isBlank()) {
       f = f.withPolicy(props.getPolicyName());
     }

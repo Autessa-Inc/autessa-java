@@ -164,4 +164,16 @@ class RagTest {
     assertEquals("https://example.com/d", d.downloadUrl("/a.md").getUrl());
     assertEquals("drv_1", server.last().query().get("resourceId"));
   }
+
+  @Test
+  void rowTextJoinsTheTextColumns() {
+    java.util.Map<String, com.autessa.generated.model.ColumnValue> row = new java.util.LinkedHashMap<>();
+    row.put("title", Values.text("Refunds"));
+    row.put("views", Values.integer(3));
+    row.put("body", Values.longText("Within 30 days."));
+    org.junit.jupiter.api.Assertions.assertEquals("Refunds\nWithin 30 days.", Values.rowText(row));
+    org.junit.jupiter.api.Assertions.assertEquals("Within 30 days.", Values.rowText(row, "body"));
+    org.junit.jupiter.api.Assertions.assertEquals("", Values.rowText(row, "views"));
+    org.junit.jupiter.api.Assertions.assertEquals("", Values.rowText(null));
+  }
 }

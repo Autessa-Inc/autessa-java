@@ -42,7 +42,7 @@ import org.gradle.api.tasks.TaskAction;
 /** One Autessa command. The plugin registers one task per command. */
 public abstract class AutessaTask extends DefaultTask {
 
-  /** build, diff, deploy, pull, rollback or deployments. */
+  /** build, diff, deploy, pull, rollback, deployments, publish, test, dev, chat or init. */
   @Input
   public abstract Property<String> getCommand();
 
@@ -149,6 +149,26 @@ public abstract class AutessaTask extends DefaultTask {
   @Optional
   public abstract Property<String> getAsUser();
 
+  /** publish: the version, e.g. 1.2.0 ({@code -Pautessa.listingVersion}); default 1.0.0, then the next patch. */
+  @Input
+  @Optional
+  public abstract Property<String> getListingVersion();
+
+  /** publish: what changed in this version ({@code -Pautessa.changelog}). */
+  @Input
+  @Optional
+  public abstract Property<String> getChangelog();
+
+  /** publish: {@code draft} (default), {@code company} or {@code review} ({@code -Pautessa.release}). */
+  @Input
+  @Optional
+  public abstract Property<String> getRelease();
+
+  /** publish with release review: notes for the reviewers ({@code -Pautessa.notes}). */
+  @Input
+  @Optional
+  public abstract Property<String> getNotes();
+
   /** Your compiled classes and dependencies, to load the project class from. */
   @Classpath
   public abstract ConfigurableFileCollection getProjectClasspath();
@@ -200,6 +220,8 @@ public abstract class AutessaTask extends DefaultTask {
         case "pull" -> cmd.pull(stage, resources(), getForce().get());
         case "rollback" -> cmd.rollback(stage, getTo().getOrNull());
         case "deployments" -> cmd.deployments(stage, getLimit().get());
+        case "publish" -> cmd.publish(
+            stage, getListingVersion().getOrNull(), getChangelog().getOrNull(), getRelease().getOrNull(), getNotes().getOrNull());
         case "test" -> {
           if (getBeforeDeploy().get()) {
             var checked = cmd.beforeDeploy(stage, null);

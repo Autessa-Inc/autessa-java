@@ -23,6 +23,7 @@ import com.autessa.generated.model.InspectResponse;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.tool.ToolCallback;
@@ -65,7 +66,7 @@ public class StartupToolDefinitionInspector implements SmartInitializingSingleto
       return;
     }
     try {
-      InspectResponse v = check.check("startup", all);
+      InspectResponse v = check.check("startup-" + UUID.randomUUID(), null, all);
       lastVerdict = v;
       if (v != null && v.getFindings() != null) {
         for (FindingDto f : v.getFindings()) {
@@ -76,8 +77,8 @@ public class StartupToolDefinitionInspector implements SmartInitializingSingleto
               f.getDetail() == null ? "" : f.getDetail());
         }
       }
-      if (Firewall.blocked(v)) {
-        log.warn("Autessa firewall would block these tool definitions; requests that use them will be limited.");
+      if (Firewall.stops(v, "TOOL_DEFINITIONS")) {
+        log.warn("Autessa firewall withholds some of these tools; requests go to the model without them.");
       }
     } catch (AutessaException e) {
       log.warn("Autessa firewall could not check tool definitions at startup: {}", e.getMessage());

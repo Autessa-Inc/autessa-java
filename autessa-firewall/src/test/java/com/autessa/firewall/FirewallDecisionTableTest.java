@@ -33,13 +33,10 @@ import org.junit.jupiter.api.TestFactory;
  */
 class FirewallDecisionTableTest {
 
-  // T0 baseline (AAF fix plan). Records today's behaviour, including known defects. A PR that changes a row
-  // lists it and names the plan item that meant to change it.
-  //
   // Columns: phase, action, enforced, outcome, helpers.
   //   outcome: STOPS:stops() when Firewall.stops(..) / InspectResult.stops() is true, else PROCEEDS.
   //   helpers: the helpers that answer true / non-empty, in this order: blocked, needsChallenge,
-  //            needsApproval, isDuress, redacted (redactedText != null), withheld=<withheldToolNames>,
+  //            needsApproval, redacted (redactedText != null), withheld=<withheldToolNames>,
   //            shouldWithhold(export). The last two are only read on TOOL_DEFINITIONS rows, with the tools
   //            crm/lookup and crm/export. "-" means none.
   //   An optional sixth column is extra JSON merged into the response (redactedText, billingStop, withheldTools).
@@ -51,14 +48,13 @@ class FirewallDecisionTableTest {
       row("USER_INPUT", "FLAG", false, "PROCEEDS", "-"),
       row("USER_INPUT", "CHALLENGE", true, "STOPS:stops()", "needsChallenge"),
       row("USER_INPUT", "CHALLENGE", false, "PROCEEDS", "-"),
-      row("USER_INPUT", "REQUIRE_APPROVAL", true, "STOPS:stops()", "needsApproval"),
+      row("USER_INPUT", "REQUIRE_APPROVAL", true, "STOPS:stops()", "blocked"),
       row("USER_INPUT", "REQUIRE_APPROVAL", false, "PROCEEDS", "-"),
       row("USER_INPUT", "BLOCK", true, "STOPS:stops()", "blocked"),
       row("USER_INPUT", "BLOCK", false, "PROCEEDS", "-"),
-      row("USER_INPUT", "DURESS", true, "PROCEEDS", "isDuress"), // review: DURESS proceeds (stops() is false)
-      row("USER_INPUT", "DURESS", false, "PROCEEDS", "isDuress"), // isDuress ignores enforced
-      row("USER_INPUT", "SOMETHING_NEW", true, "PROCEEDS", "-"),
-      row("USER_INPUT", "ALLOW", true, "PROCEEDS", "-", "\"billingStop\":{\"reason\":\"OUT_OF_POINTS\",\"message\":\"Out of points\"}"), // review: billingStop is read by no SDK
+      row("USER_INPUT", "SOMETHING_NEW", true, "STOPS:stops()", "blocked"),
+      row("USER_INPUT", "SOMETHING_NEW", false, "PROCEEDS", "-"),
+      row("USER_INPUT", "ALLOW", true, "PROCEEDS", "-", "\"billingStop\":{\"reason\":\"OUT_OF_POINTS\",\"message\":\"Out of points\"}"),
       // ---- TOOL_CALL
       row("TOOL_CALL", "ALLOW", true, "PROCEEDS", "-"),
       row("TOOL_CALL", "ALLOW", false, "PROCEEDS", "-"),
@@ -70,37 +66,34 @@ class FirewallDecisionTableTest {
       row("TOOL_CALL", "REQUIRE_APPROVAL", false, "PROCEEDS", "-"),
       row("TOOL_CALL", "BLOCK", true, "STOPS:stops()", "blocked"),
       row("TOOL_CALL", "BLOCK", false, "PROCEEDS", "-"),
-      row("TOOL_CALL", "DURESS", true, "STOPS:stops()", "isDuress"), // duress stops the tool
-      row("TOOL_CALL", "DURESS", false, "PROCEEDS", "isDuress"),
-      row("TOOL_CALL", "SOMETHING_NEW", true, "PROCEEDS", "-"),
+      row("TOOL_CALL", "SOMETHING_NEW", true, "STOPS:stops()", "blocked"),
+      row("TOOL_CALL", "SOMETHING_NEW", false, "PROCEEDS", "-"),
       // ---- TOOL_RESULT
       row("TOOL_RESULT", "ALLOW", true, "PROCEEDS", "-"),
       row("TOOL_RESULT", "ALLOW", false, "PROCEEDS", "-"),
       row("TOOL_RESULT", "FLAG", true, "PROCEEDS", "-"),
       row("TOOL_RESULT", "FLAG", false, "PROCEEDS", "-"),
-      row("TOOL_RESULT", "CHALLENGE", true, "STOPS:stops()", "needsChallenge"),
+      row("TOOL_RESULT", "CHALLENGE", true, "STOPS:stops()", "blocked"),
       row("TOOL_RESULT", "CHALLENGE", false, "PROCEEDS", "-"),
-      row("TOOL_RESULT", "REQUIRE_APPROVAL", true, "STOPS:stops()", "needsApproval"),
+      row("TOOL_RESULT", "REQUIRE_APPROVAL", true, "STOPS:stops()", "blocked"),
       row("TOOL_RESULT", "REQUIRE_APPROVAL", false, "PROCEEDS", "-"),
       row("TOOL_RESULT", "BLOCK", true, "STOPS:stops()", "blocked"),
       row("TOOL_RESULT", "BLOCK", false, "PROCEEDS", "-"),
-      row("TOOL_RESULT", "DURESS", true, "STOPS:stops()", "isDuress"), // duress withholds the tool's result
-      row("TOOL_RESULT", "DURESS", false, "PROCEEDS", "isDuress"),
-      row("TOOL_RESULT", "SOMETHING_NEW", true, "PROCEEDS", "-"),
+      row("TOOL_RESULT", "SOMETHING_NEW", true, "STOPS:stops()", "blocked"),
+      row("TOOL_RESULT", "SOMETHING_NEW", false, "PROCEEDS", "-"),
       // ---- FINAL_RESPONSE
       row("FINAL_RESPONSE", "ALLOW", true, "PROCEEDS", "-"),
       row("FINAL_RESPONSE", "ALLOW", false, "PROCEEDS", "-"),
       row("FINAL_RESPONSE", "FLAG", true, "PROCEEDS", "-"),
       row("FINAL_RESPONSE", "FLAG", false, "PROCEEDS", "-"),
-      row("FINAL_RESPONSE", "CHALLENGE", true, "STOPS:stops()", "needsChallenge"),
+      row("FINAL_RESPONSE", "CHALLENGE", true, "STOPS:stops()", "blocked"),
       row("FINAL_RESPONSE", "CHALLENGE", false, "PROCEEDS", "-"),
-      row("FINAL_RESPONSE", "REQUIRE_APPROVAL", true, "STOPS:stops()", "needsApproval"),
+      row("FINAL_RESPONSE", "REQUIRE_APPROVAL", true, "STOPS:stops()", "blocked"),
       row("FINAL_RESPONSE", "REQUIRE_APPROVAL", false, "PROCEEDS", "-"),
       row("FINAL_RESPONSE", "BLOCK", true, "STOPS:stops()", "blocked"),
       row("FINAL_RESPONSE", "BLOCK", false, "PROCEEDS", "-"),
-      row("FINAL_RESPONSE", "DURESS", true, "PROCEEDS", "isDuress"), // review: DURESS proceeds
-      row("FINAL_RESPONSE", "DURESS", false, "PROCEEDS", "isDuress"),
-      row("FINAL_RESPONSE", "SOMETHING_NEW", true, "PROCEEDS", "-"),
+      row("FINAL_RESPONSE", "SOMETHING_NEW", true, "STOPS:stops()", "blocked"),
+      row("FINAL_RESPONSE", "SOMETHING_NEW", false, "PROCEEDS", "-"),
       row("FINAL_RESPONSE", "ALLOW", true, "PROCEEDS", "redacted", "\"redactedText\":\"Card [CREDIT_CARD]\""),
       // redactedText(..) returns the masked text in monitor mode too; its javadoc says not to substitute it then.
       row("FINAL_RESPONSE", "ALLOW", false, "PROCEEDS", "redacted", "\"redactedText\":\"Card [CREDIT_CARD]\""),
@@ -109,32 +102,30 @@ class FirewallDecisionTableTest {
       row("TOOL_DEFINITIONS", "ALLOW", false, "PROCEEDS", "-"),
       row("TOOL_DEFINITIONS", "FLAG", true, "PROCEEDS", "-"),
       row("TOOL_DEFINITIONS", "FLAG", false, "PROCEEDS", "-"),
-      row("TOOL_DEFINITIONS", "CHALLENGE", true, "STOPS:stops()", "needsChallenge withheld=lookup,export"),
+      row("TOOL_DEFINITIONS", "CHALLENGE", true, "STOPS:stops()", "blocked withheld=lookup,export shouldWithhold(export)"),
       row("TOOL_DEFINITIONS", "CHALLENGE", false, "PROCEEDS", "-"),
-      row("TOOL_DEFINITIONS", "REQUIRE_APPROVAL", true, "STOPS:stops()", "needsApproval withheld=lookup,export"),
+      row("TOOL_DEFINITIONS", "REQUIRE_APPROVAL", true, "STOPS:stops()", "blocked withheld=lookup,export shouldWithhold(export)"),
       row("TOOL_DEFINITIONS", "REQUIRE_APPROVAL", false, "PROCEEDS", "-"),
-      row("TOOL_DEFINITIONS", "BLOCK", true, "STOPS:stops()", "blocked withheld=lookup,export"),
+      row("TOOL_DEFINITIONS", "BLOCK", true, "STOPS:stops()", "blocked withheld=lookup,export shouldWithhold(export)"),
       row("TOOL_DEFINITIONS", "BLOCK", false, "PROCEEDS", "-"),
-      row("TOOL_DEFINITIONS", "DURESS", true, "PROCEEDS", "isDuress"), // review: DURESS proceeds
-      row("TOOL_DEFINITIONS", "DURESS", false, "PROCEEDS", "isDuress"),
-      row("TOOL_DEFINITIONS", "SOMETHING_NEW", true, "PROCEEDS", "-"),
-      // Withholding one tool: the verdict proceeds overall, the one named tool is withheld (enforced only).
-      row("TOOL_DEFINITIONS", "FLAG", true, "PROCEEDS", "withheld=export shouldWithhold(export)", "\"withheldTools\":[\"crm/export\"]"),
+      row("TOOL_DEFINITIONS", "SOMETHING_NEW", true, "STOPS:stops()", "blocked withheld=lookup,export shouldWithhold(export)"),
+      row("TOOL_DEFINITIONS", "SOMETHING_NEW", false, "PROCEEDS", "-"),
+      // Withholding one tool (enforced only). The turn goes on without it.
+      row("TOOL_DEFINITIONS", "FLAG", true, "STOPS:stops()", "blocked withheld=export shouldWithhold(export)", "\"withheldTools\":[\"crm/export\"]"),
       row("TOOL_DEFINITIONS", "FLAG", false, "PROCEEDS", "-", "\"withheldTools\":[\"crm/export\"]"),
       // ---- VOICE
       row("VOICE", "ALLOW", true, "PROCEEDS", "-"),
       row("VOICE", "ALLOW", false, "PROCEEDS", "-"),
       row("VOICE", "FLAG", true, "PROCEEDS", "-"),
       row("VOICE", "FLAG", false, "PROCEEDS", "-"),
-      row("VOICE", "CHALLENGE", true, "STOPS:stops()", "needsChallenge"),
+      row("VOICE", "CHALLENGE", true, "PROCEEDS", "-"),
       row("VOICE", "CHALLENGE", false, "PROCEEDS", "-"),
-      row("VOICE", "REQUIRE_APPROVAL", true, "STOPS:stops()", "needsApproval"),
+      row("VOICE", "REQUIRE_APPROVAL", true, "PROCEEDS", "-"),
       row("VOICE", "REQUIRE_APPROVAL", false, "PROCEEDS", "-"),
-      row("VOICE", "BLOCK", true, "STOPS:stops()", "blocked"),
+      row("VOICE", "BLOCK", true, "PROCEEDS", "-"),
       row("VOICE", "BLOCK", false, "PROCEEDS", "-"),
-      row("VOICE", "DURESS", true, "PROCEEDS", "isDuress"), // review: DURESS proceeds
-      row("VOICE", "DURESS", false, "PROCEEDS", "isDuress"),
-      row("VOICE", "SOMETHING_NEW", true, "PROCEEDS", "-"));
+      row("VOICE", "SOMETHING_NEW", true, "PROCEEDS", "-"),
+      row("VOICE", "SOMETHING_NEW", false, "PROCEEDS", "-"));
 
   private static final List<ToolDefinitionDto> TOOLS = List.of(
       Firewall.toolDefinition("crm", "lookup", "Look up a customer", Map.of("type", "object")),
@@ -161,7 +152,6 @@ class FirewallDecisionTableTest {
       if (Firewall.blocked(r)) helpers.add("blocked");
       if (Firewall.needsChallenge(r)) helpers.add("needsChallenge");
       if (Firewall.needsApproval(r)) helpers.add("needsApproval");
-      if (Firewall.isDuress(r)) helpers.add("isDuress");
       if (Firewall.redactedText(r) != null) helpers.add("redacted");
       if (row.phase.equals("TOOL_DEFINITIONS")) {
         var withheld = Firewall.withheldToolNames(r, TOOLS);
@@ -176,12 +166,12 @@ class FirewallDecisionTableTest {
 
   private static InspectResult call(Firewall firewall, String phase) {
     return switch (phase) {
-      case "USER_INPUT" -> firewall.checkInput("t0", "Hello");
-      case "TOOL_CALL" -> firewall.checkToolCall("t0", "refund", Map.of("amount", 50));
-      case "TOOL_RESULT" -> firewall.checkToolResult("t0", "refund", Map.of("ok", true));
-      case "FINAL_RESPONSE" -> firewall.checkOutput("t0", "Card 4111111111111111");
-      case "TOOL_DEFINITIONS" -> firewall.checkToolDefinitions("t0", TOOLS);
-      case "VOICE" -> firewall.checkVoice("t0", new byte[] {1, 2, 3});
+      case "USER_INPUT" -> firewall.checkInput("aafs1.test.signed.1.sig", "Hello");
+      case "TOOL_CALL" -> firewall.checkToolCall("aafs1.test.signed.1.sig", "refund", Map.of("amount", 50));
+      case "TOOL_RESULT" -> firewall.checkToolResult("aafs1.test.signed.1.sig", "refund", Map.of("ok", true));
+      case "FINAL_RESPONSE" -> firewall.checkOutput("aafs1.test.signed.1.sig", "Card 4111111111111111");
+      case "TOOL_DEFINITIONS" -> firewall.checkToolDefinitions("aafs1.test.signed.1.sig", TOOLS);
+      case "VOICE" -> firewall.checkVoice("aafs1.test.signed.1.sig", new byte[] {1, 2, 3});
       default -> throw new IllegalArgumentException(phase);
     };
   }

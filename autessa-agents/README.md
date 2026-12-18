@@ -28,7 +28,7 @@ Done: you'll get a text when it's out for delivery.
 <dependency>
   <groupId>com.autessa</groupId>
   <artifactId>autessa-agents</artifactId>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
 </dependency>
 ```
 
@@ -48,9 +48,11 @@ $env:AUTESSA_API_KEY = "your-key-id:your-secret"
 
 | Call | |
 |---|---|
-| `start(agentId, message)` / `start(StartRequest)` | Opens a conversation and sends the first message. `StartRequest` also takes `externalId` (your own id) and `metadata` |
+| `start(agentId, message)` / `start(StartRequest)` | Opens a conversation and sends the first message. `StartRequest` also takes `externalId` (your own id) and `metadata`, which the agent's tools read as environment variables |
+| `create(agentId)` | Opens a conversation with no message yet |
 | `send(conversationId, message)` | The next message; returns an `AgentReply` (`text()`, `output()`, `conversationId()`) |
 | `send(conversationId, message, attachments)` | With files from the upload calls below |
+| `send(conversationId, message, attachments, SendOptions)` | With environment variables, prompt variables or an output mode for this turn |
 | `get(conversationId)`, `status(conversationId)` | The conversation, and `IN_PROGRESS`, `CLOSED` or `NOT_FOUND` |
 | `close(conversationId)`, `revive(conversationId)` | End it, or reopen it |
 | `uploadFile(agentId, path)`, `uploadImage(agentId, path)`, `uploadAudio(agentId, path)` | Uploads to a short-lived link (with the exact Content-Type it expects) and returns an `UploadedFile` to attach |

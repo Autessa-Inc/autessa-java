@@ -16,7 +16,9 @@
 
 package com.autessa.spring.boot.firewall;
 
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Set;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
@@ -25,6 +27,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *
  * <pre>
  * autessa.firewall.policy-name=support
+ * autessa.firewall.advisor.missing-session=refuse # or per-call: with no conversation id, check each call on its own
  * autessa.firewall.advisor.auto-apply=true       # add the advisor to every auto-configured ChatClient
  * autessa.firewall.advisor.blocked-message=Sorry, I can't help with that.
  * </pre>
@@ -35,8 +38,17 @@ public class AutessaFirewallProperties {
   /** The firewall policy to use. When empty, your company's default policy applies. */
   private String policyName;
 
-  /** The name tool definitions are pinned under. Defaults to spring.application.name. */
+  /** The name your tools are sent under, so a policy's settings for one tool find it. Defaults to spring.application.name. */
   private String toolServer;
+
+  /**
+   * Your session secret from the Autessa dashboard. With it, conversation ids are signed in this app; without it,
+   * Autessa signs each one with an extra call. Defaults to the AUTESSA_SESSION_SECRET environment variable.
+   */
+  private String sessionSecret;
+
+  /** The environment sessions are started in, when your API key can use more than one (for example SANDBOX). */
+  private String sessionEnvironment;
 
   private final Advisor advisor = new Advisor();
 
@@ -54,6 +66,30 @@ public class AutessaFirewallProperties {
 
   public void setToolServer(String toolServer) {
     this.toolServer = toolServer;
+  }
+
+  public String getSessionSecret() {
+    return sessionSecret;
+  }
+
+  public void setSessionSecret(String sessionSecret) {
+    this.sessionSecret = sessionSecret;
+  }
+
+  public String getSessionEnvironment() {
+    return sessionEnvironment;
+  }
+
+  public void setSessionEnvironment(String sessionEnvironment) {
+    this.sessionEnvironment = sessionEnvironment;
+  }
+
+  /** What the advisor does when a request has no conversation id. */
+  public enum MissingSession {
+    /** Throw an {@link IllegalStateException} before any firewall call. */
+    REFUSE,
+    /** Use a new random id for the call, and log a warning once. */
+    PER_CALL
   }
 
   public Advisor getAdvisor() {
@@ -85,24 +121,28 @@ public class AutessaFirewallProperties {
     private boolean inspectToolResults = true;
 
     /**
-     * Names of your protected tools (for example {@code refund, export_customers}): their TOOL_CALL checks send
-     * {@code toolGated: true}. The server asks for a challenge (and returns DURESS after the duress word) at a tool
-     * call only for a gated tool. After a duress answer in a session, these tools answer "That isn't available
-     * right now." for the rest of it, even when the firewall allows them.
+     * Names of tools that need a verified person (for example {@code refund, export_customers}). Like the two settings
+     * below, this can only add protection: when the policy has a setting for the tool, the policy's is used.
      */
     private Set<String> gatedTools = new LinkedHashSet<>();
+
+    /** Names of tools that return sensitive records, for the policy's disclosure limits. */
+    private Set<String> sensitiveTools = new LinkedHashSet<>();
+
+    /** The kind of a tool by its name (for example {@code send_invoice=SEND_EMAIL}), for the checks on data leaving. */
+    private Map<String, String> toolTypes = new LinkedHashMap<>();
 
     /** Check tool definitions (TOOL_DEFINITIONS) when a request carries tools, and at startup. */
     private boolean inspectToolDefinitions = true;
 
-    /** When the firewall cannot be reached: true lets the request through, false (the default) blocks it. */
+    /** When Autessa can't be reached or fails: true lets the request through, false (the default) blocks it. */
     private boolean failOpen = false;
 
-    /** What the user sees when a request or reply is blocked. */
-    private String blockedMessage = "Sorry, I can't help with that request.";
+    /** What to do when a request has no conversation id: refuse (the default) or per-call. */
+    private MissingSession missingSession = MissingSession.REFUSE;
 
-    /** What the user sees when a person must approve first. */
-    private String approvalMessage = "This needs approval from a person before I can continue.";
+    /** What the user sees when a message or reply is stopped and the policy has no reply of its own. */
+    private String blockedMessage = "Sorry, I can't help with that request.";
 
     /** Advisor order. The default runs it before memory and other advisors. */
     private int order = org.springframework.core.Ordered.HIGHEST_PRECEDENCE + 100;
@@ -163,6 +203,22 @@ public class AutessaFirewallProperties {
       this.gatedTools = gatedTools == null ? new LinkedHashSet<>() : new LinkedHashSet<>(gatedTools);
     }
 
+    public Set<String> getSensitiveTools() {
+      return sensitiveTools;
+    }
+
+    public void setSensitiveTools(Set<String> sensitiveTools) {
+      this.sensitiveTools = sensitiveTools == null ? new LinkedHashSet<>() : new LinkedHashSet<>(sensitiveTools);
+    }
+
+    public Map<String, String> getToolTypes() {
+      return toolTypes;
+    }
+
+    public void setToolTypes(Map<String, String> toolTypes) {
+      this.toolTypes = toolTypes == null ? new LinkedHashMap<>() : new LinkedHashMap<>(toolTypes);
+    }
+
     public boolean isInspectToolDefinitions() {
       return inspectToolDefinitions;
     }
@@ -179,20 +235,23 @@ public class AutessaFirewallProperties {
       this.failOpen = failOpen;
     }
 
+    public MissingSession getMissingSession() {
+      return missingSession;
+    }
+
+    public void setMissingSession(MissingSession missingSession) {
+      if (missingSession == null) {
+        throw new IllegalArgumentException("missing-session must be refuse or per-call");
+      }
+      this.missingSession = missingSession;
+    }
+
     public String getBlockedMessage() {
       return blockedMessage;
     }
 
     public void setBlockedMessage(String blockedMessage) {
       this.blockedMessage = blockedMessage;
-    }
-
-    public String getApprovalMessage() {
-      return approvalMessage;
-    }
-
-    public void setApprovalMessage(String approvalMessage) {
-      this.approvalMessage = approvalMessage;
     }
 
     public int getOrder() {

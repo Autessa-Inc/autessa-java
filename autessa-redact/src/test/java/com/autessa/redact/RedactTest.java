@@ -398,4 +398,22 @@ class RedactTest {
     assertEquals(RedactItemStatus.EXPIRED, item.getStatus());
     assertEquals("Never finalized.", item.getError());
   }
+
+  @Test
+  void waitsForTheEvidence() {
+    server.on("GET", "/clients/call-redaction/items/x2/evidence",
+        com.autessa.core.testing.Response.json(202, "{\"status\":\"VERIFYING\"}"),
+        com.autessa.core.testing.Response.ok("{\"status\":\"READY\"}"));
+    assertEquals("READY", redact.waitForEvidence("x2").getStatus().getValue());
+    assertEquals(2, server.requests("GET", "/clients/call-redaction/items/x2/evidence").size());
+  }
+
+  @Test
+  void readsMissingChunksFromAnError() {
+    var missing = new com.autessa.core.errors.AutessaException(422, "MISSING_CHUNKS", "Missing.", null, null,
+        java.util.Map.of("missing", java.util.List.of(java.util.Map.of("channel", 1, "seq", 4))));
+    assertEquals(java.util.List.of(new MissingChunk(1, 4)), Redact.missingChunks(missing).orElseThrow());
+    var other = new com.autessa.core.errors.AutessaException(404, "NOT_FOUND", "No.", null, null, null);
+    assertEquals(java.util.Optional.empty(), Redact.missingChunks(other));
+  }
 }

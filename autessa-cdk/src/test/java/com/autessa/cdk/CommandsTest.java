@@ -29,6 +29,8 @@ import com.autessa.cdk.deploy.AutessaCommands;
 import com.autessa.cdk.deploy.DeployRefusedException;
 import com.autessa.cdk.deploy.DeployTarget;
 import com.autessa.cdk.deploy.DiffPrinter;
+import com.autessa.cdk.deploy.Listing;
+import com.autessa.cdk.deploy.PublishResult;
 import com.autessa.cdk.deploy.StagesConfig;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.nio.file.Files;
@@ -286,6 +288,72 @@ class CommandsTest {
     assertEquals(2, list.size());
     assertEquals("prod", server.last().query().get("stage"));
     assertTrue(String.join("\n", out).contains("dep_1"));
+  }
+
+  @Test
+  void publishSendsTheStageAndListingWithTheStageKey() throws Exception {
+    Files.writeString(
+        dir.resolve("autessa.listing.yaml"),
+        "slug: support-desk\nname: Support desk\ntags: [support]\nthumbnail: https://img.example.test/c.png\naudience: ORGANIZATION\n");
+    server.onJson(
+        "POST",
+        "/clients/deploy/marketplace/publish",
+        "{\"templateId\":\"tpl1\",\"slug\":\"support-desk\",\"version\":\"1.2.0\",\"created\":true,"
+            + "\"reviewStatus\":\"PENDING_REVIEW\",\"warnings\":[\"phone numbers are not listed\"]}");
+    PublishResult r = commands().publish("prod", "1.2.0", "New tools", "review", "Please look");
+    assertTrue(r.created());
+    assertEquals("1.2.0", r.version());
+    assertEquals("PENDING_REVIEW", r.reviewStatus());
+    assertEquals(List.of("phone numbers are not listed"), r.warnings());
+    assertEquals(1, server.requests().size());
+    RecordedRequest req = server.last();
+    assertEquals("dk_prod:secret", req.header("Authorization"));
+    assertEquals("tenantProd1", req.header("X-Autessa-Tenant"));
+    assertEquals(
+        new com.fasterxml.jackson.databind.ObjectMapper().readTree(
+            "{\"stage\":\"prod\",\"project\":\"support-desk\",\"slug\":\"support-desk\",\"name\":\"Support desk\","
+                + "\"tags\":[\"support\"],\"thumbnailUrl\":\"https://img.example.test/c.png\",\"audience\":\"ORGANIZATION\","
+                + "\"version\":\"1.2.0\",\"changelog\":\"New tools\",\"release\":\"REVIEW\",\"submissionNotes\":\"Please look\"}"),
+        req.json());
+    String printed = String.join("\n", out);
+    assertTrue(printed.contains("prod (tenantProd1) -> support-desk created with version 1.2.0 (PENDING_REVIEW)"), printed);
+    assertTrue(printed.contains("warning: phone numbers are not listed"), printed);
+
+    // Defaults: a draft, and no version (the server picks 1.0.0, then the next patch).
+    server.onJson("POST", "/clients/deploy/marketplace/publish", "{\"slug\":\"support-desk\",\"version\":\"1.2.0\",\"unchanged\":true}");
+    PublishResult again = commands().publish("prod", null, null, null, null);
+    assertTrue(again.unchanged());
+    JsonNode body = server.last().json();
+    assertEquals("DRAFT", body.get("release").asText());
+    assertFalse(body.has("version"));
+    assertFalse(body.has("submissionNotes"));
+    assertTrue(String.join("\n", out).contains("support-desk already has version 1.2.0"));
+  }
+
+  @Test
+  void publishRefusesWhatTheServerWouldRefuseBeforeAnyCall() throws Exception {
+    AutessaCommands cmd = commands();
+    assertTrue(assertThrows(IllegalStateException.class, () -> cmd.publish("prod", null, null, null, null))
+        .getMessage().contains("No autessa.listing.yaml"));
+    Files.writeString(dir.resolve("autessa.listing.yaml"), "slug: Bad Slug\n");
+    assertTrue(assertThrows(IllegalStateException.class, () -> cmd.publish("prod", null, null, null, null))
+        .getMessage().contains("slug must be"));
+    Files.writeString(dir.resolve("autessa.listing.yaml"), "slug: ok-slug\nprice: 5\n");
+    assertTrue(assertThrows(IllegalStateException.class, () -> Listing.load(dir)).getMessage().contains("unknown field \"price\""));
+    Files.writeString(dir.resolve("autessa.listing.yaml"), "slug: ok-slug\ntags: support\n");
+    assertTrue(assertThrows(IllegalStateException.class, () -> Listing.load(dir)).getMessage().contains("tags must be a list of strings"));
+    Files.writeString(dir.resolve("autessa.listing.yaml"), "slug: ok-slug\naudience: EVERYONE\n");
+    assertTrue(assertThrows(IllegalStateException.class, () -> Listing.load(dir)).getMessage().contains("audience must be"));
+    Files.writeString(dir.resolve("autessa.listing.yaml"), "slug: ok-slug\n");
+    assertTrue(assertThrows(IllegalStateException.class, () -> cmd.publish("customers", null, null, null, null))
+        .getMessage().contains("one stage"));
+    assertTrue(assertThrows(IllegalStateException.class, () -> cmd.publish(null, null, null, null, null))
+        .getMessage().contains("one stage"));
+    assertTrue(assertThrows(IllegalStateException.class, () -> cmd.publish("prod", "v2", null, null, null))
+        .getMessage().contains("version must look like"));
+    assertTrue(assertThrows(IllegalStateException.class, () -> cmd.publish("prod", null, null, "public", null))
+        .getMessage().contains("release must be"));
+    assertTrue(server.requests().isEmpty());
   }
 
   @Test

@@ -19,8 +19,7 @@ package com.autessa.spring.boot.firewall;
 import com.autessa.generated.model.InspectResponse;
 
 /**
- * Optional: get every firewall verdict the advisor sees. Declare a bean to log, alert on DURESS
- * (never tell the user), or count blocks.
+ * Optional: get every firewall verdict the advisor sees. Declare a bean to log or count them.
  */
 @FunctionalInterface
 public interface AutessaFirewallListener {

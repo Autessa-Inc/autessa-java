@@ -9,6 +9,7 @@ com.autessa.spring.boot.messaging.MessagingAutoConfiguration
 com.autessa.spring.boot.phone.PhoneAutoConfiguration
 com.autessa.spring.boot.evals.EvalsAutoConfiguration
 com.autessa.spring.boot.approvals.ApprovalsAutoConfiguration
+com.autessa.spring.boot.bank.BankAutoConfiguration
 com.autessa.spring.boot.cards.CardsAutoConfiguration
 com.autessa.spring.boot.agents.AgentsAutoConfiguration
 com.autessa.spring.boot.synth.SynthAutoConfiguration

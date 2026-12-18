@@ -18,6 +18,7 @@ package com.autessa.agents;
 
 import com.autessa.generated.model.ClientGetConversationResponse;
 import com.autessa.generated.model.ClientGetConversationStatusResponse;
+import com.autessa.generated.model.ClientReviveConversationResponse;
 import java.util.List;
 
 /**
@@ -55,12 +56,16 @@ public final class Conversation {
     return send(message, List.of());
   }
 
-  public synchronized AgentReply send(String message, List<UploadedFile> attachments) {
+  public AgentReply send(String message, List<UploadedFile> attachments) {
+    return send(message, attachments, null);
+  }
+
+  public synchronized AgentReply send(String message, List<UploadedFile> attachments, SendOptions options) {
     if (id == null) {
       AgentReply opened = agents.start(StartRequest.builder().agentId(agentId).build());
       id = opened.conversationId();
     }
-    return agents.send(agentId, id, message, attachments);
+    return agents.send(agentId, id, message, attachments, options);
   }
 
   public ClientGetConversationResponse get() {
@@ -76,6 +81,11 @@ public final class Conversation {
     if (id != null) {
       agents.close(id);
     }
+  }
+
+  /** Reopens the conversation after it was closed. */
+  public ClientReviveConversationResponse revive() {
+    return agents.revive(requireStarted());
   }
 
   private String requireStarted() {

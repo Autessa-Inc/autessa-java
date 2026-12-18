@@ -21,7 +21,7 @@
   <parent>
     <groupId>com.autessa</groupId>
     <artifactId>autessa-java-parent</artifactId>
-    <version>0.1.0</version>
+    <version>0.2.0</version>
   </parent>
 
   <artifactId>autessa-core</artifactId>
@@ -50,6 +50,12 @@
       <artifactId>jakarta.annotation-api</artifactId>
       <version>2.1.1</version>
     </dependency>
+    <dependency>
+      <!-- Reads the firewall test cases (com.autessa.core.testing.Scenarios). -->
+      <groupId>com.fasterxml.jackson.dataformat</groupId>
+      <artifactId>jackson-dataformat-yaml</artifactId>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 
   <build>
@@ -57,6 +63,10 @@
       <resource>
         <directory>src/main/resources</directory>
         <filtering>true</filtering>
+      </resource>
+      <resource>
+        <!-- Written from the spec by build-tools/OpenApi31To30.java. -->
+        <directory>${project.build.directory}/openapi/resources</directory>
       </resource>
     </resources>
     <plugins>

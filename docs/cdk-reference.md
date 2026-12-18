@@ -5,7 +5,7 @@ The full reference for [autessa-cdk](../autessa-cdk/README.md), the [Maven plugi
 ## The short path: an agent
 
 ```bash
-mvn com.autessa:autessa-cdk-maven-plugin:0.1.0:init -Dautessa.template=agent -Dautessa.name=order-helper
+mvn com.autessa:autessa-cdk-maven-plugin:0.2.0:init -Dautessa.template=agent -Dautessa.name=order-helper
 cd order-helper
 mvn autessa-cdk:test                                  # offline: the model is stubbed
 mvn autessa-cdk:chat -Dautessa.agent=OrderHelper      # your tools locally; Autessa answers as the deployed agent would
@@ -38,7 +38,7 @@ p.agent("OrderHelper")
   <dependency>
     <groupId>com.autessa</groupId>
     <artifactId>autessa-cdk</artifactId>
-    <version>0.1.0</version>
+    <version>0.2.0</version>
   </dependency>
 </dependencies>
 <build>
@@ -46,7 +46,7 @@ p.agent("OrderHelper")
     <plugin>
       <groupId>com.autessa</groupId>
       <artifactId>autessa-cdk-maven-plugin</artifactId>
-      <version>0.1.0</version>
+      <version>0.2.0</version>
     </plugin>
   </plugins>
 </build>
@@ -392,7 +392,7 @@ autessa deploy-keys rotate --keyId <keyId>
 autessa deploy-keys revoke --keyId <keyId>
 ```
 
-In Settings the scopes read "Preview changes" (`DEPLOY_DIFF`, for `diff`), "Deploy" (`DEPLOY_APPLY`), "Run agents locally" and "Chat with agents from your machine". `create` and `rotate` print the secret once, so save it straight into your CI's secret store. Scripts, agents and apps can't run these commands.
+In Settings the scopes read "Preview changes" (`DEPLOY_DIFF`, for `diff`), "Deploy" (`DEPLOY_APPLY`), "Run agents locally", "Chat with agents from your machine" and "Publish to Marketplace" (`MARKETPLACE_PUBLISH`, for `publish`). `create` and `rotate` print the secret once, so save it straight into your CI's secret store. Scripts, agents and apps can't run these commands.
 
 ### Commands
 
@@ -406,6 +406,7 @@ The same in Maven (`mvn autessa-cdk:<command>`), Gradle (`gradle autessa<Command
 | `deploy` | Uploads only new files, previews, applies, and waits. `prune` also deletes resources removed from the project |
 | `rollback` | Back to the last good deployment, or `to=<deploymentId>` |
 | `deployments` | Recent deployments |
+| `publish` | Publishes what one stage has deployed to the Marketplace, as the listing in `autessa.listing.yaml` (below): created the first time, then a new version each time. `listingVersion=1.2.0` (default 1.0.0, then the next patch; one the listing already has changes nothing), `changelog`, `release=draft` (default, private to your company's listing editors), `company` (shown to your company) or `review` (submitted; public listings wait for Autessa's review), `notes` (for the reviewers). Not a fanout group: a listing comes from one tenant |
 | `test` | Runs `tests/*.test.yaml` against the local runner, with no account. `beforeDeploy` runs the offline deploy checks |
 | `dev` | Serves the project's apps locally against the local runner, with sample data |
 | `chat` | Chats with one of the project's agents: locally (Autessa's models, or stubbed replies), or in a stage's tenant |
@@ -417,7 +418,24 @@ cmd.diff("prod", false, true);
 cmd.deploy("prod", false, true);
 cmd.deploy("prod", false, true, false, true);   // allowWiden = false, allowPurchase = true
 cmd.deploy("prod", false, true, false, false, true, true);   // ... adopt = true, allowDestructive = true
+PublishResult r = cmd.publish("prod", "1.2.0", "New tools", "review", null);   // version, changelog, release, notes
 ```
+
+**The listing file.** `publish` reads `autessa.listing.yaml` (or `.yml`) in the project folder:
+
+```yaml
+slug: support-desk            # required: 3 to 100 lowercase letters, digits and dashes
+name: Support desk
+description: Answers support tickets
+longDescription: |
+  The full description.
+tags: [support, helpdesk]
+thumbnail: https://img.example.com/cover.png   # a full https URL, or a key from autessa marketplace upload-listing-image
+screenshots: [https://img.example.com/1.png]
+audience: PUBLIC              # PUBLIC (default), ORGANIZATION or PARTNER_CLIENTS
+```
+
+Any other field is an error, and so are a bad slug, an audience other than these three, and `tags` or `screenshots` that aren't lists of strings. `publish` checks these, the release and the version before it sends anything. It prints `prod (<tenant>) -> support-desk created with version 1.0.0` (or `published`, or `already has`), with the review status after `review` and any warnings from Autessa; `PublishResult` carries the same fields (`slug`, `version`, `created`, `unchanged`, `release`, `reviewStatus`, `deploymentId`, `resourceCount`, `warnings`).
 
 Deploys and rollbacks say where they come from, on the tenant's Deployments page: `GITHUB_ACTION` in a GitHub Actions run (with the repo, ref, commit, actor and run link), else `CLI`. A program can say `API` with `AutessaCommands.builder().source(DeploySource.API)` or `new DeployClient(client, DeploySource.API)`.
 

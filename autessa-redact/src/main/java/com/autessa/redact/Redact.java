@@ -18,6 +18,7 @@ package com.autessa.redact;
 
 import com.autessa.core.AutessaClient;
 import com.autessa.core.Waiter;
+import com.autessa.core.errors.AutessaException;
 import com.autessa.core.http.ApiRequest;
 import com.autessa.core.http.Multipart;
 import com.autessa.core.pagination.Pagination;
@@ -57,6 +58,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -262,6 +264,20 @@ public final class Redact {
     return evidence != null && evidence.getStatus() == RedactionEvidence.StatusEnum.VERIFYING;
   }
 
+  /** Waits until the second pass is done; see {@link #waitForEvidence(String, Duration, Duration)}. */
+  public RedactionEvidence waitForEvidence(String itemId) {
+    return waitForEvidence(itemId, Waiter.DEFAULT_INTERVAL, Duration.ofMinutes(10));
+  }
+
+  /**
+   * Waits until the second pass is done and returns the evidence report. Its status is then {@code
+   * READY}, or {@code UNAVAILABLE} or {@code FAILED} with a {@code reason}.
+   */
+  public RedactionEvidence waitForEvidence(String itemId, Duration interval, Duration timeout) {
+    return Waiter.poll(
+        () -> getEvidence(itemId), e -> !isVerifying(e), interval, timeout, client.sleeper(), "Evidence for " + itemId);
+  }
+
   /**
    * The same report as a PDF (the signed JSON is attached inside it). Returns {@code null} while the
    * second pass is still running (HTTP 202, status VERIFYING): call again later.
@@ -294,6 +310,17 @@ public final class Redact {
 
   private static String evidencePath(String itemId) {
     return "/clients/call-redaction/items/" + enc(itemId) + "/evidence";
+  }
+
+  /**
+   * The chunks a refused finalize says are missing, so you can send them again. Empty when the error
+   * is not about missing chunks; an empty list inside when the server did not say which.
+   */
+  public static Optional<List<MissingChunk>> missingChunks(AutessaException error) {
+    List<int[]> found = MissingChunks.from(Objects.requireNonNull(error, "error"));
+    return found == null
+        ? Optional.empty()
+        : Optional.of(found.stream().map(c -> new MissingChunk(c[0], c[1])).toList());
   }
 
   // ---------------------------------------------------------------- review

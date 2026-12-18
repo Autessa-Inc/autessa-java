@@ -22,12 +22,11 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 /**
  * The firewall's verdict on one check: what every {@code check*} call and {@link Firewall#inspect} return.
  * It is the API's {@link InspectResponse} (so every field is there: {@code getAction()}, {@code
- * getEnforced()}, {@code getFindings()}, {@code getSafeReply()}, ...), plus {@link #stops()}. The Python
- * SDK's class has the same name.
+ * getEnforced()}, {@code getFindings()}, {@code getSafeReply()}, ...), plus {@link #decide} and {@link #stops()}.
  *
  * <pre>{@code
- * InspectResult verdict = firewall.checkInput("conv-1", text);
- * if (verdict.stops()) { ... reply with Firewall.safeReplyOf(verdict, "Sorry, I can't help with that.") ... }
+ * Decision d = firewall.checkInput("support-chat-42", text).decide();
+ * if (!d.proceed()) { ... reply with d.reply(), without calling the model ... }
  * }</pre>
  */
 public class InspectResult extends InspectResponse {
@@ -35,7 +34,16 @@ public class InspectResult extends InspectResponse {
   /** The phase this was checked at, set by {@link Firewall#inspect}; not part of the response. */
   @JsonIgnore private transient String checkedPhase;
 
-  /** True when your code should not go on: see {@link Firewall#stops(InspectResponse)}. */
+  /**
+   * What to do with this step: see {@link Firewall#decide}.
+   *
+   * @param canWaitFor what you can wait for before checking the step again. A hold you can't wait for is a BLOCK
+   */
+  public Decision decide(Decision.Wait... canWaitFor) {
+    return Firewall.decide(this, null, canWaitFor);
+  }
+
+  /** True when the step must not go ahead as it is: see {@link Firewall#stops(InspectResponse)}. */
   public boolean stops() {
     return Firewall.stops(this);
   }

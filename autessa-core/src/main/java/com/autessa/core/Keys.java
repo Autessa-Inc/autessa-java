@@ -124,7 +124,8 @@ public final class Keys {
           "do this deploy step",
           KeyKind.DEPLOY,
           "The CDK uses deploy keys, which a company admin creates in Settings > Deploy keys. diff needs \"Preview"
-              + " changes\", deploy needs \"Deploy\", and chat with a stage needs \"Chat with agents from your machine\"",
+              + " changes\", deploy needs \"Deploy\", chat with a stage needs \"Chat with agents from your machine\","
+              + " and publish needs \"Publish to Marketplace\"",
           SET_DEPLOY_KEY));
 
   /** The row for a path (the longest matching prefix), or {@code null} when no row covers it. */

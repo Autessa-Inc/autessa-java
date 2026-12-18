@@ -145,4 +145,22 @@ class EvalsTest {
     evals.simulate(SimulationTarget.policy("support"), List.of());
     assertEquals("support", server.last().json().get("policyName").asText());
   }
+
+  @Test
+  void gradeAllWaitsAndKeepsTheOrder() {
+    server.onJson("POST", "/clients/evaluations/jobs",
+        "{\"job\":{\"jobId\":\"j2\"},\"items\":[{\"itemId\":\"i1\",\"jobId\":\"j2\",\"status\":\"PENDING\"},"
+            + "{\"itemId\":\"i0\",\"jobId\":\"j1\",\"status\":\"RUNNING\",\"reused\":true},{\"itemId\":\"i3\",\"jobId\":\"j2\",\"status\":\"PENDING\"}]}");
+    server.onJson("GET", "/clients/evaluations/jobs/j2", "{\"job\":{\"jobId\":\"j2\",\"status\":\"COMPLETED\"}}");
+    server.onJson("GET", "/clients/evaluations/jobs/j2/items",
+        "{\"items\":[{\"itemId\":\"i3\",\"status\":\"FAILED\"},{\"itemId\":\"i1\",\"status\":\"COMPLETED\"}],\"totalCount\":2,\"page\":0,\"pageSize\":50}");
+    server.on("GET", "/clients/evaluations/items/i0",
+        com.autessa.core.testing.Response.ok("{\"item\":{\"itemId\":\"i0\",\"status\":\"RUNNING\"}}"),
+        com.autessa.core.testing.Response.ok("{\"item\":{\"itemId\":\"i0\",\"status\":\"COMPLETED\"}}"));
+    GradedJob graded = evals.gradeAll(List.of(new com.autessa.generated.model.EvalGradeRequest().agentInstructions("Help.")));
+    assertEquals("j2", graded.job().getJobId());
+    assertEquals(List.of("i1", "i0", "i3"), graded.items().stream().map(i -> i.getItemId()).toList());
+    assertEquals(List.of("COMPLETED", "COMPLETED", "FAILED"), graded.items().stream().map(i -> i.getStatus().getValue()).toList());
+    assertEquals(2, server.requests("GET", "/clients/evaluations/items/i0").size());
+  }
 }

@@ -20,6 +20,7 @@ Install: the BOM `com.autessa:autessa-bom` plus features such as `com.autessa:au
 - autessa-phone/README.md
 - autessa-evals/README.md
 - autessa-approvals/README.md
+- autessa-bank/README.md
 - autessa-cards/README.md
 - autessa-agents/README.md
 - autessa-synth/README.md
@@ -34,7 +35,10 @@ Install: the BOM `com.autessa:autessa-bom` plus features such as `com.autessa:au
 - Key: the AUTESSA_API_KEY environment variable. Which key works for which library: README.md#keys. The CDK uses deploy keys (AUTESSA_DEPLOY_KEY_<STAGE>).
 - Firewall: checkInput, checkOutput, checkToolCall, checkToolResult, checkToolDefinitions, checkVoice; verdict.stops().
 - Server: https://api.autessa.com, or AUTESSA_BASE_URL.
-- A new account has no firewall policy, so the firewall reports (FLAG) and stops nothing until a policy is set to Enforce.
+- Until a company has a firewall policy nothing is checked: the action is ALLOW and `getWarnings()` says so.
+- Follow `verdict.decide()` (proceed, reply, toolResult, withheldTools, hold) instead of comparing actions. After a passed challenge, run the same check again and follow the new verdict.
+- Pass your own conversation id (8 bytes or more, no placeholder) and the same `subjectId` on every check. The library gets the signed session id.
+- To act on alerts, poll `events(...)` from a separate job with its own `AAF_MONITOR` key.
 
 ## Related
 - All Autessa open source: https://autessa-inc.github.io/ (llms.txt: https://autessa-inc.github.io/llms.txt)

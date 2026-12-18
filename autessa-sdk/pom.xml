@@ -21,7 +21,7 @@
   <parent>
     <groupId>com.autessa</groupId>
     <artifactId>autessa-java-parent</artifactId>
-    <version>0.1.0</version>
+    <version>0.2.0</version>
   </parent>
 
   <!-- A jar with no code (only package docs), so it is a plain dependency in Maven and Gradle: no <type>pom</type>. -->
@@ -65,6 +65,10 @@
     <dependency>
       <groupId>com.autessa</groupId>
       <artifactId>autessa-approvals</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.autessa</groupId>
+      <artifactId>autessa-bank</artifactId>
     </dependency>
     <dependency>
       <groupId>com.autessa</groupId>

@@ -21,7 +21,7 @@
   <parent>
     <groupId>com.autessa</groupId>
     <artifactId>autessa-java-parent</artifactId>
-    <version>0.1.0</version>
+    <version>0.2.0</version>
   </parent>
 
   <artifactId>autessa-spring-boot-starter</artifactId>
@@ -76,6 +76,11 @@
     <dependency>
       <groupId>com.autessa</groupId>
       <artifactId>autessa-approvals</artifactId>
+      <optional>true</optional>
+    </dependency>
+    <dependency>
+      <groupId>com.autessa</groupId>
+      <artifactId>autessa-bank</artifactId>
       <optional>true</optional>
     </dependency>
     <dependency>
@@ -141,6 +146,12 @@
       <groupId>com.autessa</groupId>
       <artifactId>autessa-core</artifactId>
       <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <!-- Reads the firewall test cases (com.autessa.core.testing.Scenarios). -->
+      <groupId>com.fasterxml.jackson.dataformat</groupId>
+      <artifactId>jackson-dataformat-yaml</artifactId>
       <scope>test</scope>
     </dependency>
   </dependencies>

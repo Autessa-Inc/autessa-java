@@ -18,18 +18,17 @@ package com.autessa.spring.boot.firewall.ai;
 
 import com.autessa.core.errors.AutessaException;
 import com.autessa.firewall.ChallengeResult;
+import com.autessa.firewall.Decision;
 import com.autessa.firewall.Firewall;
 import com.autessa.generated.model.InspectRequest;
 import com.autessa.generated.model.InspectResponse;
+import com.autessa.generated.model.ToolDisclosureDto;
 import com.autessa.spring.boot.firewall.AutessaFirewallListener;
 import com.autessa.spring.boot.ai.AutessaToolCallbackProvider;
 import com.autessa.spring.boot.firewall.AutessaFirewallProperties;
-import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +37,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClientRequest;
@@ -64,50 +64,40 @@ import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
 /**
- * A Spring AI advisor that runs the Autessa firewall around every chat call.
+ * A Spring AI advisor that runs the Autessa firewall around every chat call, and does what the firewall's answer
+ * says ({@link Firewall#decide}).
  *
  * <ol>
- *   <li><b>Tool definitions</b>: when the request carries tools, their definitions are
- *       checked (once per distinct set). Tools the firewall blocks are removed from the request; if
- *       it blocks without naming tools, the whole request is blocked.
- *   <li><b>User input</b>: BLOCK answers with the blocked message without calling the model;
- *       CHALLENGE answers with the challenge prompt, unless a {@link ChallengeHandler} gets the person's
- *       answer and it verifies, in which case the original request runs. A duress answer is reported as verified
- *       ({@link #CHALLENGE_RESULT}), but the request doesn't run: the reply is {@link #NOT_AVAILABLE}. For the rest
- *       of that session later challenges get the same reply without asking, and no tool runs: each answers {@link
- *       #NOT_AVAILABLE} (the server now counts the session as verified, so a resent request comes back allowed).
- *       This memory is per advisor instance and bounded; see the README. After a verified answer, {@link
- *       #USER_INPUT_VERDICT} is the verdict with its action set to ALLOW. REQUIRE_APPROVAL answers with the approval
- *       message; DURESS carries on normally (tell your team through an {@link AutessaFirewallListener}). When the
- *       verdict carries {@code redactedText} (personal data masked), the model gets that instead of the original,
- *       after a verified challenge too.
- *   <li><b>Tool calls</b> (TOOL_CALL): each tool the request carries as a {@link ToolCallback} is checked
- *       before it runs; tools in {@code gated-tools} are sent as gated, which the server needs to ask for a
- *       challenge or return DURESS. An enforced BLOCK, REQUIRE_APPROVAL or DURESS means the tool doesn't run
- *       and the model gets a short refusal as the tool's result; for DURESS that is {@link #NOT_AVAILABLE},
- *       so nothing reveals it. A CHALLENGE goes to the {@link ChallengeHandler}: on a pass the call is checked
- *       again and runs; otherwise (or without a handler) the turn ends with the challenge prompt, and the
- *       model isn't asked to collect the answer. A duress answer looks verified, but the tool doesn't run, and
- *       for the rest of the session that tool and the gated tools answer {@link #NOT_AVAILABLE}.
- *   <li><b>Tool results</b> (TOOL_RESULT): what a tool returned (or the text of a {@code
- *       ToolExecutionException} it threw) is checked before the model sees it. When the check stops it
- *       (DURESS included), the model gets a refusal instead of the result; when the verdict carries {@code
- *       redactedText}, the model gets that instead.
- *   <li><b>Model reply</b>: a blocked reply is replaced with the blocked message, on {@code call()} and on
- *       {@code stream()}; otherwise, when the verdict carries {@code redactedText}, the reply is replaced with it.
- *       A streamed reply is held until its check passes (the user gets it in one piece, not token by token);
- *       {@code autessa.firewall.advisor.inspect-streamed-response=false} passes it through unchecked instead.
+ *   <li><b>Tool definitions</b>: when the request carries tools, their definitions are checked (once per distinct
+ *       set). Tools the firewall withholds are left out of the request, and the turn goes on without them. When it
+ *       stops the definitions without naming a tool, all of them are left out.
+ *   <li><b>User input</b>: a stopped message is answered with the policy's safe reply, without calling the model.
+ *   <li><b>Tool calls</b> (TOOL_CALL): each tool the request carries as a {@link ToolCallback} is checked before it
+ *       runs. A stopped tool doesn't run, and the model gets a short text as its result. When an admin must approve
+ *       the call first, that text says so; the same call runs once it is approved and the model makes it again in
+ *       the same conversation.
+ *   <li><b>Tool results</b> (TOOL_RESULT): what a tool returned (or the text of a {@code ToolExecutionException} it
+ *       threw) is checked before the model sees it. The model gets a short text instead of a stopped result.
+ *   <li><b>Model reply</b>: a stopped reply is replaced with the safe reply, on {@code call()} and on {@code
+ *       stream()}. A streamed reply is held until its check passes (the user gets it in one piece, not token by
+ *       token); {@code autessa.firewall.advisor.inspect-streamed-response=false} passes it through unchecked instead.
  * </ol>
  *
- * <p>In monitor mode ({@code enforced: false}) nothing is blocked or replaced, {@code redactedText}
- * included.
+ * <p>When the firewall asks for a check of who the person is (on the user's message or at a tool call), a {@link
+ * ChallengeHandler} gets their answer. If it passes, the same step is checked again and the new answer decides.
+ * Without a handler, or without a pass, the step is stopped.
  *
- * <p>A stopped user message (blocked, challenged or waiting for approval) never reaches the advisors
- * after this one, so with the default order a chat memory advisor never stores it. On {@code call()} the reply is
- * checked by {@link #replyCheck()}, which runs next to the model, so chat memory stores the checked (masked or
- * replaced) reply, never the original. If your app keeps its own history, store the message only when the
- * {@link #USER_INPUT_VERDICT} in the response context is present and {@link Firewall#stops} is false for it,
- * and store its {@code redactedText} when the verdict carries one.
+ * <p>When a step passes and the verdict carries {@code redactedText} (personal data masked), that is used instead
+ * of the original. In monitor mode ({@code enforced: false}) nothing is stopped, withheld or replaced.
+ *
+ * <p>When a check can't be made, the step is stopped. {@code autessa.firewall.advisor.fail-open=true} lets it
+ * through instead, but only when Autessa can't be reached or fails ({@link Firewall#failModeApplies}).
+ *
+ * <p>A stopped user message never reaches the advisors after this one, so with the default order a chat memory
+ * advisor never stores it. On {@code call()} the reply is checked by {@link #replyCheck()}, which runs next to the
+ * model, so chat memory stores the checked (masked or replaced) reply, never the original. If your app keeps its own
+ * history, store the message only when the {@link #USER_INPUT_VERDICT} in the response context is present and {@link
+ * Firewall#stops(InspectResponse)} is false for it, and store its {@code redactedText} when the verdict carries one.
  *
  * <p>Tool checks cover the tools on the request as {@code ToolCallback}s (what {@code .tools(...)}, {@code
  * .toolCallbacks(...)} and {@code defaultTools(...)} give), run by the model's own tool execution or by a {@link
@@ -129,7 +119,11 @@ import reactor.core.scheduler.Schedulers;
  *     .call().content();
  * }</pre>
  *
- * <p>Without one, the chat memory conversation id is used, else a new id per call. Verdicts are put in
+ * <p>Without one, the chat memory conversation id is used. With neither, the call is refused with an {@link
+ * IllegalStateException} before any firewall call (it is not an {@link AutessaException}, so {@code fail-open}
+ * never turns it into an allow). Set {@code autessa.firewall.advisor.missing-session=per-call} to check such a call as a
+ * new conversation instead; tries and approvals then don't carry across turns. An id that can't stand for one
+ * conversation (a placeholder, or too short) throws too. Verdicts are put in
  * the response context under {@link #USER_INPUT_VERDICT}, {@link #FINAL_RESPONSE_VERDICT},
  * {@link #TOOL_DEFINITIONS_VERDICT}, {@link #TOOL_CALL_VERDICTS} and {@link #TOOL_RESULT_VERDICTS}.
  */
@@ -152,18 +146,8 @@ public class AutessaFirewallAdvisor implements CallAdvisor, StreamAdvisor {
   public static final String TOOL_RESULT_VERDICTS = "autessa.firewall.toolResults";
 
   /**
-   * The tool's result the model gets when a tool call or result is stopped for DURESS, and the reply when a duress
-   * answer stops a request: the same answer an Autessa agent gives ({@link Firewall#NOT_AVAILABLE}). It has no
-   * code and no reason, so nothing reveals the duress.
-   */
-  public static final String NOT_AVAILABLE = Firewall.NOT_AVAILABLE;
-
-  /** The tool's result the model gets when a tool call or result is stopped by a CHALLENGE. */
-  public static final String VERIFY_FIRST = "The person must verify who they are before this can run.";
-
-  /**
    * Response context: the {@link ChallengeResult} when a {@link ChallengeHandler} answered a challenge (on the user's
-   * message or at a tool call). {@code getDuress()} is for you only: never tell the person.
+   * message or at a tool call).
    */
   public static final String CHALLENGE_RESULT = "autessa.firewall.challengeResult";
 
@@ -179,11 +163,9 @@ public class AutessaFirewallAdvisor implements CallAdvisor, StreamAdvisor {
   private static final String MEMORY_CONVERSATION_ID = "chat_memory_conversation_id";
   private static final Logger log = LoggerFactory.getLogger(AutessaFirewallAdvisor.class);
   private static final ObjectMapper JSON = new ObjectMapper();
-  private static final ObjectMapper COPIER =
-      new ObjectMapper().configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
-  /** How many sessions with a duress answer are remembered; the oldest is forgotten first. */
-  private static final int MAX_DURESS_SESSIONS = 1000;
+  /** Stands in for the verdict when a check can't be made. */
+  private static final InspectResponse UNCHECKED = new InspectResponse().action("BLOCK");
 
   private final Firewall firewall;
   private final AutessaFirewallProperties.Advisor settings;
@@ -191,29 +173,7 @@ public class AutessaFirewallAdvisor implements CallAdvisor, StreamAdvisor {
   private final List<AutessaFirewallListener> listeners;
   private final CallAdvisor replyCheck = new ReplyCheck();
   private final ChallengeHandler challengeHandler;
-
-  /**
-   * Sessions where a challenge was answered with the duress word, and what that refuses for the rest of the
-   * session. Nothing more is asked there. After a duress answer on the user's message, no tool runs; after one at a
-   * tool call, that tool and the gated tools don't run. Either way they answer {@link #NOT_AVAILABLE}. In this
-   * process only, and bounded. The Autessa firewall itself also refuses every later verification step in the session
-   * after the duress word, so the refusal holds across restarts and instances.
-   */
-  private final Map<String, Duress> duressSessions = Collections.synchronizedMap(
-      new LinkedHashMap<String, Duress>() {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<String, Duress> eldest) {
-          return size() > MAX_DURESS_SESSIONS;
-        }
-      });
-
-  /** What a duress answer refuses for the rest of its session. */
-  private static final class Duress {
-    /** Set by a duress answer on the user's message: the request it guarded is unknown, so no tool runs. */
-    volatile boolean allTools;
-    /** The tools whose challenge was answered with the duress word. */
-    final Set<String> tools = ConcurrentHashMap.newKeySet();
-  }
+  private final AtomicBoolean missingSessionWarned = new AtomicBoolean();
 
   public AutessaFirewallAdvisor(
       Firewall firewall,
@@ -225,7 +185,7 @@ public class AutessaFirewallAdvisor implements CallAdvisor, StreamAdvisor {
 
   /**
    * @param challengeHandler gets the person's answer to a challenge on the user's message or at a tool call, or
-   *     {@code null} to end the turn with the challenge prompt (the default)
+   *     {@code null} when the app has no way to ask (the default): the step is then stopped
    */
   public AutessaFirewallAdvisor(
       Firewall firewall,
@@ -258,19 +218,7 @@ public class AutessaFirewallAdvisor implements CallAdvisor, StreamAdvisor {
     }
     // The reply check runs in replyCheck() when it is on the chain, so chat memory stores the checked reply.
     ChatClientRequest next = before.request.mutate().context(REPLY_TURN, before).build();
-    ChatClientResponse response;
-    try {
-      response = chain.nextCall(next);
-    } catch (RuntimeException e) {
-      if (challengeStop(e) == null) {
-        throw e;
-      }
-      response = null;
-    }
-    if (before.challengePrompt != null) {
-      // A tool call needs the person to verify and no answer passed: the turn ends with the challenge prompt.
-      return answer(request, before.challengePrompt, before.allVerdicts());
-    }
+    ChatClientResponse response = chain.nextCall(next);
     Map<String, Object> extra = before.allVerdicts();
     ChatClientResponse checked = response.context().containsKey(REPLY_CHECKED)
         ? withContext(response, extra)
@@ -324,17 +272,13 @@ public class AutessaFirewallAdvisor implements CallAdvisor, StreamAdvisor {
       if (!(request.context().get(REPLY_TURN) instanceof Before turn)) {
         return response; // The firewall advisor didn't run first: it checks the reply itself.
       }
-      if (turn.challengePrompt != null) {
-        // A tool call needs the person to verify: the turn ends with the challenge prompt, so memory stores that.
-        return replaceText(response, turn.challengePrompt, Map.of(REPLY_CHECKED, Boolean.TRUE));
-      }
       return checkedReply(response, turn, new HashMap<>());
     }
   }
 
   /**
    * FINAL_RESPONSE: the text the user should get instead of {@code text}, or {@code null} to keep it. Puts
-   * the verdict in {@code extra}. A blocked reply is replaced; an enforced verdict with {@code redactedText}
+   * the verdict in {@code extra}. A stopped reply is replaced; an enforced verdict with {@code redactedText}
    * gives the masked reply.
    */
   private String checkReply(String text, Before before, Map<String, Object> extra) {
@@ -342,22 +286,12 @@ public class AutessaFirewallAdvisor implements CallAdvisor, StreamAdvisor {
       return null;
     }
     try {
-      InspectResponse v = inspect("FINAL_RESPONSE", before.sessionId, before.subjectId, text);
-      extra.put(FINAL_RESPONSE_VERDICT, v);
-      if (Firewall.blocked(v)) {
-        return Firewall.safeReplyOf(v, settings.getBlockedMessage());
-      }
-      String masked = Firewall.isEnforced(v) ? Firewall.redactedText(v) : null;
-      if (masked != null) {
-        return masked;
-      }
+      Checked c = check(before, new InspectRequest().phase("FINAL_RESPONSE").text(text));
+      extra.put(FINAL_RESPONSE_VERDICT, c.verdict);
+      return c.decision.proceed() ? c.masked() : reply(c.decision);
     } catch (AutessaException e) {
-      log.warn("Autessa firewall could not check the reply: {}", e.getMessage());
-      if (!settings.isFailOpen()) {
-        return settings.getBlockedMessage();
-      }
+      return passesUnchecked(e, "the reply") ? null : settings.getBlockedMessage();
     }
-    return null;
   }
 
   @Override
@@ -368,10 +302,7 @@ public class AutessaFirewallAdvisor implements CallAdvisor, StreamAdvisor {
               if (before.answer != null) {
                 return Flux.just(before.answer);
               }
-              Flux<ChatClientResponse> stream = chain.nextStream(before.request)
-                  .onErrorResume(e -> challengeStop(e) != null, e -> Flux.just(answer(request,
-                      before.challengePrompt != null ? before.challengePrompt : challengeStop(e).prompt,
-                      before.allVerdicts())));
+              Flux<ChatClientResponse> stream = chain.nextStream(before.request);
               if (!settings.isInspectResponse() || !settings.isInspectStreamedResponse()) {
                 return stream;
               }
@@ -387,9 +318,6 @@ public class AutessaFirewallAdvisor implements CallAdvisor, StreamAdvisor {
   private List<ChatClientResponse> checkStreamed(List<ChatClientResponse> parts, Before before) {
     if (parts.isEmpty()) {
       return parts;
-    }
-    if (before.challengePrompt != null) {
-      return List.of(answer(before.original, before.challengePrompt, before.allVerdicts()));
     }
     StringBuilder text = new StringBuilder();
     for (ChatClientResponse part : parts) {
@@ -409,43 +337,48 @@ public class AutessaFirewallAdvisor implements CallAdvisor, StreamAdvisor {
     return out;
   }
 
+  /** No conversation id on the request: refuse, or (per-call) a new id for this call. */
+  private String missingSessionId() {
+    if (settings.getMissingSession() != AutessaFirewallProperties.MissingSession.PER_CALL) {
+      throw new IllegalStateException(
+          "Autessa firewall needs a conversation id so tries and approvals stay with one conversation. "
+              + "Pass it on the call: .advisors(a -> a.param(AutessaFirewallAdvisor.SESSION_ID, conversationId)), "
+              + "or use a chat memory conversation id. To check each call on its own instead, set "
+              + "autessa.firewall.advisor.missing-session=per-call.");
+    }
+    if (missingSessionWarned.compareAndSet(false, true)) {
+      log.warn("Autessa firewall: no conversation id, so each call is checked as a new conversation; "
+          + "tries and approvals won't carry across turns.");
+    }
+    return UUID.randomUUID().toString();
+  }
+
   private Before before(ChatClientRequest request) {
     String sessionId = param(request, SESSION_ID);
     if (sessionId == null) {
       sessionId = param(request, MEMORY_CONVERSATION_ID);
     }
-    if (sessionId == null) {
-      sessionId = UUID.randomUUID().toString();
+    boolean ownConversation = sessionId != null;
+    if (!ownConversation) {
+      sessionId = missingSessionId();
     }
-    String subjectId = param(request, SUBJECT_ID);
-    Before b = new Before(request, sessionId, subjectId);
+    Before b = new Before(request, sessionId, param(request, SUBJECT_ID), ownConversation);
 
     // 1. Tool definitions.
     if (settings.isInspectToolDefinitions() && toolCheck != null
         && request.prompt().getOptions() instanceof ToolCallingChatOptions tco
         && tco.getToolCallbacks() != null && !tco.getToolCallbacks().isEmpty()) {
       try {
-        InspectResponse v = toolCheck.check(sessionId, tco.getToolCallbacks());
+        InspectResponse v = toolCheck.check(sessionId, b.subjectId, tco.getToolCallbacks());
         notify("TOOL_DEFINITIONS", sessionId, v);
         b.verdicts.put(TOOL_DEFINITIONS_VERDICT, v);
-        Set<String> withheld = v != null && v.getWithheldTools() != null
-            ? ToolDefinitionCheck.flaggedTools(v) : Set.of();
+        Set<String> withheld = toolCheck.withheld(v, tco.getToolCallbacks());
         if (!withheld.isEmpty()) {
-          // Single tools are withheld even when the overall action is not BLOCK.
           log.warn("Autessa firewall removed tools from the request: {}", withheld);
           b.request = withoutTools(b.request, tco, withheld);
-        } else if (Firewall.blocked(v)) {
-          Set<String> flagged = ToolDefinitionCheck.flaggedTools(v);
-          if (flagged.isEmpty()) {
-            b.answer = answer(request, Firewall.safeReplyOf(v, settings.getBlockedMessage()), b.verdicts);
-            return b;
-          }
-          log.warn("Autessa firewall removed tools from the request: {}", flagged);
-          b.request = withoutTools(b.request, tco, flagged);
         }
       } catch (AutessaException e) {
-        log.warn("Autessa firewall could not check tool definitions: {}", e.getMessage());
-        if (!settings.isFailOpen()) {
+        if (!passesUnchecked(e, "tool definitions")) {
           b.answer = answer(request, settings.getBlockedMessage(), b.verdicts);
           return b;
         }
@@ -457,128 +390,103 @@ public class AutessaFirewallAdvisor implements CallAdvisor, StreamAdvisor {
     String text = user == null ? null : user.getText();
     if (text != null && !text.isBlank()) {
       try {
-        InspectResponse v = inspect("USER_INPUT", sessionId, subjectId, text);
-        b.verdicts.put(USER_INPUT_VERDICT, v);
-        if (Firewall.blocked(v)) {
-          b.answer = answer(request, Firewall.safeReplyOf(v, settings.getBlockedMessage()), b.verdicts);
-        } else if (Firewall.needsChallenge(v)) {
-          if (duressSessions.containsKey(sessionId)) {
-            // A duress answer was given earlier in this session: refuse quietly, without asking again.
-            b.answer = answer(request, NOT_AVAILABLE, b.allVerdicts());
-          } else {
-            Verified verified = passChallenge(v, b, "USER_INPUT");
-            if (verified == Verified.DURESS) {
-              // Looks verified to the person, but the request it guarded doesn't run, now or later in the session.
-              rememberDuress(sessionId, null);
-              b.answer = answer(request, NOT_AVAILABLE, b.allVerdicts());
-            } else if (verified == Verified.YES) {
-              // The person verified: the turn is allowed, so code reading the verdict (an app's own history) sees that.
-              b.verdicts.put(USER_INPUT_VERDICT, allowedAfterChallenge(v));
-              if (Firewall.isEnforced(v) && Firewall.redactedText(v) != null) {
-                // A passed challenge's verdict can carry masked text too: the model gets that, not the original.
-                b.request = b.request.mutate().prompt(b.request.prompt().augmentUserMessage(Firewall.redactedText(v))).build();
-              }
-            } else {
-              b.answer = answer(request, challengePrompt(v), b.allVerdicts());
-            }
-          }
-        } else if (Firewall.needsApproval(v)) {
-          b.answer = answer(request, settings.getApprovalMessage(), b.verdicts);
-        } else if (Firewall.isEnforced(v) && Firewall.redactedText(v) != null) {
+        Checked c = check(b, new InspectRequest().phase("USER_INPUT").text(text));
+        b.verdicts.put(USER_INPUT_VERDICT, c.verdict);
+        if (!c.decision.proceed()) {
+          b.answer = answer(request, reply(c.decision), b.allVerdicts());
+        } else if (c.masked() != null) {
           // The model gets the text with personal data masked, not the original.
-          b.request = b.request.mutate().prompt(b.request.prompt().augmentUserMessage(Firewall.redactedText(v))).build();
+          b.request = b.request.mutate().prompt(b.request.prompt().augmentUserMessage(c.masked())).build();
         }
       } catch (AutessaException e) {
-        log.warn("Autessa firewall could not check the input: {}", e.getMessage());
-        if (!settings.isFailOpen()) {
-          b.answer = answer(request, settings.getBlockedMessage(), b.verdicts);
+        if (!passesUnchecked(e, "the input")) {
+          b.answer = answer(request, settings.getBlockedMessage(), b.allVerdicts());
         }
       }
     }
 
-    // 3. A session where a challenge on the user's message was answered with the duress word: the server now counts
-    // it as verified, so the same request sent again comes back allowed. No tool runs in it for the rest of the
-    // session: each one answers NOT_AVAILABLE, as a protected tool does in an Autessa agent after the duress word.
-    boolean noToolRuns = b.answer == null && refusesAllTools(sessionId);
-    if (noToolRuns) {
-      b.request = toolsNotAvailable(b.request);
-    }
-
-    // 4. Tool calls and results: each tool on the request is checked when the model calls it. The turn also goes
+    // 3. Tool calls and results: each tool on the request is checked when the model calls it. The turn also goes
     // into the tool context, so a tool Spring AI finds by name (FirewallToolCallbackResolver) is checked too.
-    if (b.answer == null && (settings.isInspectToolCalls() || settings.isInspectToolResults() || noToolRuns)
+    if (b.answer == null && (settings.isInspectToolCalls() || settings.isInspectToolResults())
         && b.request.prompt().getOptions() instanceof ToolCallingChatOptions opts) {
       b.request = withCheckedTools(b.request, opts, b);
     }
     return b;
   }
 
+  /** A verdict and what to do about it. */
+  private record Checked(InspectResponse verdict, Decision decision) {
+    /** The text to use instead of the original when the step goes ahead, or {@code null}. */
+    String masked() {
+      return Firewall.isEnforced(verdict) ? Firewall.redactedText(verdict) : null;
+    }
+  }
+
   /**
-   * The request with every tool callback replaced by one with the same definition that doesn't run and answers
-   * {@link #NOT_AVAILABLE}. Tools named only by {@code toolNames} can't be wrapped here, so they are removed.
+   * Checks one step. When the firewall asks for a check of who the person is and the {@link ChallengeHandler} gets an
+   * answer that passes, the same step is checked again, and only the new answer counts.
    */
-  private static ChatClientRequest toolsNotAvailable(ChatClientRequest req) {
-    if (!(req.prompt().getOptions() instanceof ToolCallingChatOptions tco)) {
-      return req;
+  private Checked check(Before turn, InspectRequest request) {
+    String phase = request.getPhase();
+    List<Decision.Wait> waits = new ArrayList<>();
+    if (turn.ownConversation) {
+      waits.add(Decision.Wait.APPROVE); // the model can make the same call again in this conversation
     }
-    boolean hasCallbacks = tco.getToolCallbacks() != null && !tco.getToolCallbacks().isEmpty();
-    boolean hasNames = tco.getToolNames() != null && !tco.getToolNames().isEmpty();
-    if (!hasCallbacks && !hasNames) {
-      return req;
+    List<Decision.Wait> withVerify = new ArrayList<>(waits);
+    if (challengeHandler != null) {
+      withVerify.add(Decision.Wait.VERIFY);
     }
-    ChatOptions copied = tco.copy();
-    if (!(copied instanceof ToolCallingChatOptions opts)) {
-      return req;
-    }
-    List<ToolCallback> stand = new ArrayList<>();
-    if (hasCallbacks) {
-      for (ToolCallback cb : tco.getToolCallbacks()) {
-        stand.add(new NotAvailableTool(cb));
+    InspectResponse v = inspect(turn, request);
+    Decision d = Firewall.decide(v, phase, withVerify.toArray(Decision.Wait[]::new));
+    if (d.hold() != null && d.hold().kind() == Decision.Wait.VERIFY) {
+      if (passesChallenge(v, turn, phase)) {
+        try {
+          v = inspect(turn, request);
+        } catch (AutessaException e) {
+          // Passing alone never runs the step, so fail-open doesn't apply: the first verdict stands.
+          if (!Firewall.failModeApplies(e)) {
+            throw e;
+          }
+          log.warn("Autessa firewall could not check the step again after a verification: {}", e.getMessage());
+        }
       }
+      d = Firewall.decide(v, phase, waits.toArray(Decision.Wait[]::new));
     }
-    opts.setToolCallbacks(stand);
-    if (hasNames) {
-      opts.setToolNames(new LinkedHashSet<>());
-    }
-    return req.mutate().prompt(new Prompt(req.prompt().getInstructions(), opts)).build();
+    return new Checked(v, d);
   }
 
-  /** Stands in for a tool in a session under duress: same definition, never runs, answers {@link #NOT_AVAILABLE}. */
-  private record NotAvailableTool(ToolCallback original) implements ToolCallback {
-    @Override
-    public ToolDefinition getToolDefinition() {
-      return original.getToolDefinition();
+  private InspectResponse inspect(Before turn, InspectRequest request) {
+    InspectResponse v = firewall.inspect(request.sessionId(turn.sessionId).subjectId(turn.subjectId));
+    notify(request.getPhase(), turn.sessionId, v);
+    switch (request.getPhase()) {
+      case "TOOL_CALL" -> turn.toolCalls.add(v);
+      case "TOOL_RESULT" -> turn.toolResults.add(v);
+      default -> { }
     }
+    return v;
+  }
 
-    @Override
-    public ToolMetadata getToolMetadata() {
-      return original.getToolMetadata();
-    }
+  /** What the person sees instead of a stopped message or reply: the policy's own reply, else the app's setting. */
+  private String reply(Decision d) {
+    String reply = d.reply();
+    return reply == null || reply.equals(Decision.DEFAULT_SAFE_REPLY) ? settings.getBlockedMessage() : reply;
+  }
 
-    @Override
-    public String call(String toolInput) {
-      return NOT_AVAILABLE;
-    }
-
-    @Override
-    public String call(String toolInput, ToolContext toolContext) {
-      return NOT_AVAILABLE;
-    }
+  /** What the model gets as the tool's result when the check of {@code phase} couldn't be made. */
+  private static String uncheckedResult(String phase) {
+    return Firewall.decide(UNCHECKED, phase).toolResult();
   }
 
   /**
-   * A copy of a CHALLENGE verdict with its action set to ALLOW, for after the person verified. The original stays
-   * as the listeners saw it. If it can't be copied, the original is kept.
+   * Whether a step goes ahead although its check failed. A conversation id that can't be used is a mistake in the
+   * app, so it is thrown instead of being hidden behind a blocked message.
    */
-  private static InspectResponse allowedAfterChallenge(InspectResponse v) {
-    try {
-      InspectResponse copy = COPIER.convertValue(v, InspectResponse.class);
-      copy.setAction("ALLOW");
-      return copy;
-    } catch (IllegalArgumentException e) {
-      log.warn("Could not mark the verified turn as allowed: {}", e.getMessage());
-      return v;
+  private boolean passesUnchecked(AutessaException e, String what) {
+    if (e.getCode() != null && e.getCode().startsWith("CONVERSATION_ID_")) {
+      throw e;
     }
+    log.warn("Autessa firewall could not check {}: {}", what, e.getMessage());
+    return settings.isFailOpen() && Firewall.failModeApplies(e);
   }
 
   private ChatClientRequest withCheckedTools(ChatClientRequest req, ToolCallingChatOptions tco, Before b) {
@@ -649,69 +557,14 @@ public class AutessaFirewallAdvisor implements CallAdvisor, StreamAdvisor {
     }
   }
 
-  /** What the model gets as the tool's result when the firewall stops a tool call or its result. */
-  private String refusal(InspectResponse v) {
-    if (Firewall.isDuress(v)) {
-      return NOT_AVAILABLE;
-    }
-    if (Firewall.needsChallenge(v)) {
-      return VERIFY_FIRST;
-    }
-    if (Firewall.needsApproval(v)) {
-      return settings.getApprovalMessage();
-    }
-    return Firewall.safeReplyOf(v, settings.getBlockedMessage());
-  }
-
-  /**
-   * TOOL_CALL and TOOL_RESULT: true when the tool must not run, or its result must be withheld. An enforced DURESS
-   * stops both, like the other stops: the model gets {@link #NOT_AVAILABLE}.
-   */
-  private static boolean stopsTool(InspectResponse v) {
-    return Firewall.stops(v) || (Firewall.isEnforced(v) && Firewall.isDuress(v));
-  }
-
-  private static String challengePrompt(InspectResponse v) {
-    return v.getChallenge() != null && v.getChallenge().getPrompt() != null
-        ? v.getChallenge().getPrompt()
-        : "Please verify it's you first.";
-  }
-
-  /** The {@link ChallengeStop} in {@code e}'s causes, or {@code null}. */
-  private static ChallengeStop challengeStop(Throwable e) {
-    for (Throwable t = e; t != null; t = t.getCause()) {
-      if (t instanceof ChallengeStop s) {
-        return s;
-      }
-    }
-    return null;
-  }
-
-  /**
-   * Thrown from a tool call that needs the person to verify when no answer passed, so the model's tool execution
-   * stops and the turn ends with the challenge prompt. It carries nothing the model shouldn't see.
-   */
-  private static final class ChallengeStop extends RuntimeException {
-    final String prompt;
-
-    ChallengeStop(String prompt) {
-      super("The person must verify who they are first.", null, false, false);
-      this.prompt = prompt;
-    }
-  }
-
-  /** What a challenge answer came to. */
-  private enum Verified { YES, NO, DURESS }
-
   /**
    * USER_INPUT or TOOL_CALL: asks the {@link ChallengeHandler} for the person's answer and verifies it with {@link
    * Firewall#handleChallenge}. The answer goes only to the verify endpoint: never into the request, a tool's
-   * arguments or a log. A duress answer is {@code DURESS}: it is reported as verified ({@link #CHALLENGE_RESULT}),
-   * but the step it guarded doesn't run, as in an Autessa agent.
+   * arguments or a log.
    */
-  private Verified passChallenge(InspectResponse v, Before turn, String phase) {
-    if (challengeHandler == null || v.getChallenge() == null || v.getChallenge().getChallengeId() == null) {
-      return Verified.NO;
+  private boolean passesChallenge(InspectResponse v, Before turn, String phase) {
+    if (v.getChallenge() == null || v.getChallenge().getChallengeId() == null) {
+      return false;
     }
     List<String> methods = v.getChallenge().getMethods() == null
         ? List.of()
@@ -721,54 +574,19 @@ public class AutessaFirewallAdvisor implements CallAdvisor, StreamAdvisor {
       answer = challengeHandler.answer(new ChallengeHandler.Challenge(phase, turn.sessionId, turn.subjectId,
           v.getChallenge().getChallengeId(), v.getChallenge().getPrompt(), methods, v));
     } catch (RuntimeException e) {
-      log.warn("The ChallengeHandler failed; the challenge prompt is shown instead ({})", e.getClass().getSimpleName());
-      return Verified.NO;
+      log.warn("The ChallengeHandler failed, so the step is stopped ({})", e.getClass().getSimpleName());
+      return false;
     }
     if (answer == null || answer.isEmpty() || answer.get().isBlank()) {
-      return Verified.NO;
+      return false;
     }
     try {
-      ChallengeResult r = firewall.handleChallenge(v, answer.get());
-      turn.challengeResult = r;
-      if (r == null || !r.passed()) {
-        return Verified.NO;
-      }
-      return Boolean.TRUE.equals(r.getDuress()) ? Verified.DURESS : Verified.YES;
+      turn.challengeResult = firewall.handleChallenge(v, answer.get());
+      return turn.challengeResult != null && turn.challengeResult.passed();
     } catch (AutessaException e) {
       log.warn("Autessa firewall could not verify the challenge answer: {}", e.getMessage());
-      return Verified.NO;
+      return false;
     }
-  }
-
-  /**
-   * Remembers a duress answer in {@code sessionId}: with {@code toolName}, the tool its challenge guarded; with
-   * {@code null} (a challenge on the user's message), every tool.
-   */
-  private void rememberDuress(String sessionId, String toolName) {
-    synchronized (duressSessions) {
-      Duress d = duressSessions.remove(sessionId);   // re-insert: the latest session is forgotten last
-      if (d == null) {
-        d = new Duress();
-      }
-      if (toolName == null) {
-        d.allTools = true;
-      } else {
-        d.tools.add(toolName);
-      }
-      duressSessions.put(sessionId, d);
-    }
-  }
-
-  /** A session with a duress answer on the user's message: no tool runs there again. */
-  private boolean refusesAllTools(String sessionId) {
-    Duress d = duressSessions.get(sessionId);
-    return d != null && d.allTools;
-  }
-
-  /** A protected tool in a session with a duress answer: it never runs there again. */
-  private boolean refusedUnderDuress(String sessionId, String toolName) {
-    Duress d = duressSessions.get(sessionId);
-    return d != null && (d.allTools || d.tools.contains(toolName) || settings.getGatedTools().contains(toolName));
   }
 
   private static Map<String, Object> args(String toolInput) {
@@ -845,64 +663,34 @@ public class AutessaFirewallAdvisor implements CallAdvisor, StreamAdvisor {
      */
     String callResolved(ToolCallback tool, String toolInput, ToolContext toolContext) {
       String name = tool.getToolDefinition().name();
-      if (refusesAllTools(turn.sessionId)) {
-        return NOT_AVAILABLE;   // a session with a duress answer on the user's message: no tool runs
-      }
       if (turn.namedTools.contains(name)) {
         return runChecked(turn, tool, toolInput, toolContext);
       }
       log.warn("Autessa firewall didn't run tool {}: it isn't on the request", name);
-      return settings.getBlockedMessage();
+      return uncheckedResult("TOOL_CALL");
     }
   }
 
   /** Runs {@code tool} for {@code turn}: checked before it runs (TOOL_CALL) and after (TOOL_RESULT). */
   private String runChecked(Before turn, ToolCallback tool, String toolInput, ToolContext toolContext) {
     String name = tool.getToolDefinition().name();
-    if (refusesAllTools(turn.sessionId)) {
-      // A duress answer on the user's message: no tool runs in this session, and it isn't checked either.
-      return NOT_AVAILABLE;
-    }
     boolean gated = settings.getGatedTools().contains(name);
     boolean agentTool = tool.getClass().getEnclosingClass() == AutessaToolCallbackProvider.class;
     // Autessa agent tools get a TOOL_CALL check on the Autessa server when they run. That check is in its own
-    // conversation and has no subject, so it can't see this session's verification or duress: a gated agent tool
-    // is checked here too.
+    // conversation and has no subject, so it can't see that the person verified here: a gated agent tool is checked
+    // here too.
     if (settings.isInspectToolCalls() && (!agentTool || gated)) {
       try {
-        InspectResponse v = inspectToolCall(turn, name, toolInput, gated);
-        if (Firewall.needsChallenge(v)) {
-          Verified verified =
-              duressSessions.containsKey(turn.sessionId) ? Verified.DURESS : passChallenge(v, turn, "TOOL_CALL");
-          if (verified == Verified.DURESS) {
-            // Looks verified to the person, but the tool doesn't run, now or later in the session.
-            rememberDuress(turn.sessionId, name);
-            return NOT_AVAILABLE;
-          }
-          if (verified == Verified.YES) {
-            v = inspectToolCall(turn, name, toolInput, gated);   // verified now: check the call again
-          }
-          if (Firewall.needsChallenge(v)) {
-            turn.challengePrompt = challengePrompt(v);
-            throw new ChallengeStop(turn.challengePrompt);
-          }
-        }
-        if (refusedUnderDuress(turn.sessionId, name)) {
-          return NOT_AVAILABLE;
-        }
-        if (stopsTool(v)) {
+        Decision d = check(turn, toolStep("TOOL_CALL", name).args(args(toolInput))).decision;
+        if (!d.proceed()) {
           log.warn("Autessa firewall stopped a call to tool {}", name);
-          return refusal(v);
+          return d.toolResult() != null ? d.toolResult() : uncheckedResult("TOOL_CALL");
         }
       } catch (AutessaException e) {
-        log.warn("Autessa firewall could not check a call to tool {}: {}", name, e.getMessage());
-        if (!settings.isFailOpen()) {
-          return settings.getBlockedMessage();
+        if (!passesUnchecked(e, "a call to tool " + name)) {
+          return uncheckedResult("TOOL_CALL");
         }
       }
-    }
-    if (refusedUnderDuress(turn.sessionId, name)) {
-      return NOT_AVAILABLE;   // also when the call wasn't checked here, or its check failed open
     }
     String output;
     try {
@@ -919,18 +707,23 @@ public class AutessaFirewallAdvisor implements CallAdvisor, StreamAdvisor {
     return stop != null ? stop : output;
   }
 
-  private InspectResponse inspectToolCall(Before turn, String name, String toolInput, boolean gated) {
-    InspectRequest r = new InspectRequest().phase("TOOL_CALL").toolName(name).args(args(toolInput));
-    if (gated) {
+  /** A tool step with what the settings say about the tool. */
+  private InspectRequest toolStep(String phase, String name) {
+    InspectRequest r = new InspectRequest().phase(phase).toolName(name).toolType(settings.getToolTypes().get(name));
+    if (toolCheck != null) {
+      r.toolServer(toolCheck.server());
+    }
+    if (settings.getGatedTools().contains(name)) {
       r.toolGated(true);
     }
-    InspectResponse v = inspectTool(turn, r);
-    turn.toolCalls.add(v);
-    return v;
+    if (settings.getSensitiveTools().contains(name)) {
+      r.toolDisclosure(new ToolDisclosureDto().sensitive(true));
+    }
+    return r;
   }
 
   /**
-   * TOOL_RESULT: what the model gets instead of {@code output} (a refusal, or the masked result when an enforced
+   * TOOL_RESULT: what the model gets instead of {@code output} (a short text, or the masked result when an enforced
    * verdict carries {@code redactedText}), or {@code null} to pass it on.
    */
   private String checkResult(Before turn, String name, String output) {
@@ -938,23 +731,15 @@ public class AutessaFirewallAdvisor implements CallAdvisor, StreamAdvisor {
       return null;
     }
     try {
-      InspectResponse v = inspectTool(turn, new InspectRequest().phase("TOOL_RESULT").toolName(name).result(result(output)));
-      turn.toolResults.add(v);
-      if (stopsTool(v)) {
-        log.warn("Autessa firewall withheld the result of tool {}", name);
-        return refusal(v);
+      Checked c = check(turn, toolStep("TOOL_RESULT", name).result(result(output)));
+      if (c.decision.proceed()) {
+        return c.masked();
       }
-      String masked = Firewall.isEnforced(v) ? Firewall.redactedText(v) : null;
-      if (masked != null) {
-        return masked;   // the model gets the result with personal data masked
-      }
+      log.warn("Autessa firewall withheld the result of tool {}", name);
+      return c.decision.toolResult() != null ? c.decision.toolResult() : uncheckedResult("TOOL_RESULT");
     } catch (AutessaException e) {
-      log.warn("Autessa firewall could not check the result of tool {}: {}", name, e.getMessage());
-      if (!settings.isFailOpen()) {
-        return settings.getBlockedMessage();
-      }
+      return passesUnchecked(e, "the result of tool " + name) ? null : uncheckedResult("TOOL_RESULT");
     }
-    return null;
   }
 
   /**
@@ -978,19 +763,6 @@ public class AutessaFirewallAdvisor implements CallAdvisor, StreamAdvisor {
       ctx.remove(AutessaToolCallbackProvider.SESSION_ID);
     }
     return tool.call(toolInput, new ToolContext(ctx));
-  }
-
-  private InspectResponse inspectTool(Before turn, InspectRequest r) {
-    InspectResponse v = firewall.inspect(r.sessionId(turn.sessionId).subjectId(turn.subjectId));
-    notify(r.getPhase(), turn.sessionId, v);
-    return v;
-  }
-
-  private InspectResponse inspect(String phase, String sessionId, String subjectId, String text) {
-    InspectResponse v =
-        firewall.inspect(new InspectRequest().sessionId(sessionId).subjectId(subjectId).phase(phase).text(text));
-    notify(phase, sessionId, v);
-    return v;
   }
 
   private void notify(String phase, String sessionId, InspectResponse v) {
@@ -1080,10 +852,11 @@ public class AutessaFirewallAdvisor implements CallAdvisor, StreamAdvisor {
   }
 
   private static final class Before {
-    final ChatClientRequest original;
     ChatClientRequest request;
     final String sessionId;
     final String subjectId;
+    /** False when the app gave no conversation id, so this call is a conversation of its own. */
+    final boolean ownConversation;
     final Map<String, Object> verdicts = new HashMap<>();
     final List<InspectResponse> toolCalls = new CopyOnWriteArrayList<>();
     final List<InspectResponse> toolResults = new CopyOnWriteArrayList<>();
@@ -1091,16 +864,14 @@ public class AutessaFirewallAdvisor implements CallAdvisor, StreamAdvisor {
     final Set<String> namedTools = ConcurrentHashMap.newKeySet();
     /** The tool context the app gave, before this advisor added to it. */
     volatile Map<String, Object> appToolContext = Map.of();
-    /** Set when a tool call needs the person to verify and no answer passed: the turn ends with this. */
-    volatile String challengePrompt;
     volatile ChallengeResult challengeResult;
     ChatClientResponse answer;
 
-    Before(ChatClientRequest request, String sessionId, String subjectId) {
-      this.original = request;
+    Before(ChatClientRequest request, String sessionId, String subjectId, boolean ownConversation) {
       this.request = request;
       this.sessionId = sessionId;
       this.subjectId = subjectId;
+      this.ownConversation = ownConversation;
     }
 
     /** The verdicts so far, the tool calls' and results' included, for the response context. */

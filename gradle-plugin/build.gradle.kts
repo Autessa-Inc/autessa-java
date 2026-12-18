@@ -64,7 +64,7 @@ gradlePlugin {
             id = "com.autessa.cdk"
             displayName = "Autessa CDK"
             description = "The Autessa CDK for Gradle: autessaInit, autessaBuild, autessaDiff, autessaDeploy, autessaPull, " +
-                "autessaRollback, autessaDeployments, autessaTest, autessaDev and autessaChat."
+                "autessaRollback, autessaDeployments, autessaPublish, autessaTest, autessaDev and autessaChat."
             implementationClass = "com.autessa.gradle.AutessaPlugin"
             tags = listOf("autessa", "cdk", "deploy", "ai-agents")
         }

@@ -55,14 +55,11 @@ import reactor.core.publisher.Flux;
  */
 class FirewallAdvisorDecisionTableTest {
 
-  // T0 baseline (AAF fix plan). Records today's behaviour, including known defects. A PR that changes a row
-  // lists it and names the plan item that meant to change it.
-  //
   // Columns: phase, mode (call = ChatClient.call(), stream = ChatClient.stream()), action, enforced, outcome, seen.
   //   outcome: PROCEEDS | STOPS:model-not-called | STOPS:reply-replaced | STOPS:tool-removed(<names>)
   //            | STOPS:tool-not-run (TOOL_CALL) | STOPS:result-withheld (TOOL_RESULT) | NOT_INSPECTED
-  //   seen:    what the user is shown (model-reply, safe-reply, challenge-prompt, approval-message,
-  //            blocked-message, redacted-text), then side effects where the row's scenario has them:
+  //   seen:    what the user is shown (model-reply, safe-reply, blocked-message,
+  //            redacted-text), then side effects where the row's scenario has them:
   //            tool-ran / result-to-model (TOOL_CALL and TOOL_RESULT rows, where the model asks for a tool),
   //            model-got-original / model-got-redacted (USER_INPUT rows with redactedText).
   //   An optional last column is extra JSON merged into the row's response.
@@ -74,94 +71,82 @@ class FirewallAdvisorDecisionTableTest {
       row("USER_INPUT", "call", "ALLOW", false, "PROCEEDS", "model-reply"),
       row("USER_INPUT", "call", "FLAG", true, "PROCEEDS", "model-reply"),
       row("USER_INPUT", "call", "FLAG", false, "PROCEEDS", "model-reply"),
-      row("USER_INPUT", "call", "CHALLENGE", true, "STOPS:model-not-called", "challenge-prompt"), // review: text adapters don't complete challenges
+      row("USER_INPUT", "call", "CHALLENGE", true, "STOPS:model-not-called", "safe-reply"),
       row("USER_INPUT", "call", "CHALLENGE", false, "PROCEEDS", "model-reply"),
-      row("USER_INPUT", "call", "REQUIRE_APPROVAL", true, "STOPS:model-not-called", "approval-message"),
+      row("USER_INPUT", "call", "REQUIRE_APPROVAL", true, "STOPS:model-not-called", "safe-reply"),
       row("USER_INPUT", "call", "REQUIRE_APPROVAL", false, "PROCEEDS", "model-reply"),
       row("USER_INPUT", "call", "BLOCK", true, "STOPS:model-not-called", "safe-reply"),
       row("USER_INPUT", "call", "BLOCK", false, "PROCEEDS", "model-reply"),
-      row("USER_INPUT", "call", "DURESS", true, "PROCEEDS", "model-reply"), // review: DURESS proceeds
-      row("USER_INPUT", "call", "DURESS", false, "PROCEEDS", "model-reply"),
-      row("USER_INPUT", "call", "SOMETHING_NEW", true, "PROCEEDS", "model-reply"),
+      row("USER_INPUT", "call", "SOMETHING_NEW", true, "STOPS:model-not-called", "safe-reply"),
       row("USER_INPUT", "call", "ALLOW", true, "PROCEEDS", "model-reply model-got-redacted",
-          "\"redactedText\":\"My card is [CREDIT_CARD]\""), // the model gets redactedText
+          "\"redactedText\":\"My card is [CREDIT_CARD]\""),
       row("USER_INPUT", "call", "ALLOW", true, "PROCEEDS", "model-reply",
-          "\"billingStop\":{\"reason\":\"OUT_OF_POINTS\",\"message\":\"Out of points\"}"), // review: billingStop is read by no SDK
+          "\"billingStop\":{\"reason\":\"OUT_OF_POINTS\",\"message\":\"Out of points\"}"),
       // ---- USER_INPUT, streamed (the input check runs before the stream starts)
       row("USER_INPUT", "stream", "ALLOW", true, "PROCEEDS", "model-reply"),
       row("USER_INPUT", "stream", "ALLOW", false, "PROCEEDS", "model-reply"),
       row("USER_INPUT", "stream", "FLAG", true, "PROCEEDS", "model-reply"),
       row("USER_INPUT", "stream", "FLAG", false, "PROCEEDS", "model-reply"),
-      row("USER_INPUT", "stream", "CHALLENGE", true, "STOPS:model-not-called", "challenge-prompt"), // review: text adapters don't complete challenges
+      row("USER_INPUT", "stream", "CHALLENGE", true, "STOPS:model-not-called", "safe-reply"),
       row("USER_INPUT", "stream", "CHALLENGE", false, "PROCEEDS", "model-reply"),
-      row("USER_INPUT", "stream", "REQUIRE_APPROVAL", true, "STOPS:model-not-called", "approval-message"),
+      row("USER_INPUT", "stream", "REQUIRE_APPROVAL", true, "STOPS:model-not-called", "safe-reply"),
       row("USER_INPUT", "stream", "REQUIRE_APPROVAL", false, "PROCEEDS", "model-reply"),
       row("USER_INPUT", "stream", "BLOCK", true, "STOPS:model-not-called", "safe-reply"),
       row("USER_INPUT", "stream", "BLOCK", false, "PROCEEDS", "model-reply"),
-      row("USER_INPUT", "stream", "DURESS", true, "PROCEEDS", "model-reply"), // review: DURESS proceeds
-      row("USER_INPUT", "stream", "DURESS", false, "PROCEEDS", "model-reply"),
-      row("USER_INPUT", "stream", "SOMETHING_NEW", true, "PROCEEDS", "model-reply"),
-      // ---- FINAL_RESPONSE, non-streamed: only an enforced BLOCK changes the reply
+      row("USER_INPUT", "stream", "SOMETHING_NEW", true, "STOPS:model-not-called", "safe-reply"),
+      // ---- FINAL_RESPONSE, non-streamed
       row("FINAL_RESPONSE", "call", "ALLOW", true, "PROCEEDS", "model-reply"),
       row("FINAL_RESPONSE", "call", "ALLOW", false, "PROCEEDS", "model-reply"),
       row("FINAL_RESPONSE", "call", "FLAG", true, "PROCEEDS", "model-reply"),
       row("FINAL_RESPONSE", "call", "FLAG", false, "PROCEEDS", "model-reply"),
-      row("FINAL_RESPONSE", "call", "CHALLENGE", true, "PROCEEDS", "model-reply"), // review: CHALLENGE on the reply is ignored (only BLOCK is acted on)
+      row("FINAL_RESPONSE", "call", "CHALLENGE", true, "STOPS:reply-replaced", "safe-reply"),
       row("FINAL_RESPONSE", "call", "CHALLENGE", false, "PROCEEDS", "model-reply"),
-      row("FINAL_RESPONSE", "call", "REQUIRE_APPROVAL", true, "PROCEEDS", "model-reply"), // review: REQUIRE_APPROVAL on the reply is ignored
+      row("FINAL_RESPONSE", "call", "REQUIRE_APPROVAL", true, "STOPS:reply-replaced", "safe-reply"),
       row("FINAL_RESPONSE", "call", "REQUIRE_APPROVAL", false, "PROCEEDS", "model-reply"),
       row("FINAL_RESPONSE", "call", "BLOCK", true, "STOPS:reply-replaced", "safe-reply"),
       row("FINAL_RESPONSE", "call", "BLOCK", false, "PROCEEDS", "model-reply"),
-      row("FINAL_RESPONSE", "call", "DURESS", true, "PROCEEDS", "model-reply"), // review: DURESS proceeds
-      row("FINAL_RESPONSE", "call", "DURESS", false, "PROCEEDS", "model-reply"),
-      row("FINAL_RESPONSE", "call", "SOMETHING_NEW", true, "PROCEEDS", "model-reply"),
+      row("FINAL_RESPONSE", "call", "SOMETHING_NEW", true, "STOPS:reply-replaced", "safe-reply"),
       row("FINAL_RESPONSE", "call", "ALLOW", true, "STOPS:reply-replaced", "redacted-text",
-          "\"redactedText\":\"Your balance is [REDACTED].\""), // the user gets redactedText
-      // ---- FINAL_RESPONSE, streamed: held until checked; only an enforced BLOCK changes the reply
+          "\"redactedText\":\"Your balance is [REDACTED].\""),
+      // ---- FINAL_RESPONSE, streamed: held until checked
       row("FINAL_RESPONSE", "stream", "ALLOW", true, "PROCEEDS", "model-reply"),
       row("FINAL_RESPONSE", "stream", "FLAG", true, "PROCEEDS", "model-reply"),
-      row("FINAL_RESPONSE", "stream", "BLOCK", true, "STOPS:reply-replaced", "safe-reply"), // was NOT_INSPECTED | model-reply
+      row("FINAL_RESPONSE", "stream", "BLOCK", true, "STOPS:reply-replaced", "safe-reply"),
       row("FINAL_RESPONSE", "stream", "BLOCK", false, "PROCEEDS", "model-reply"),
-      row("FINAL_RESPONSE", "stream", "DURESS", true, "PROCEEDS", "model-reply"),
       // ---- TOOL_DEFINITIONS (request carries tools lookup and export; no findings unless the row adds them)
       row("TOOL_DEFINITIONS", "call", "ALLOW", true, "PROCEEDS", "model-reply"),
       row("TOOL_DEFINITIONS", "call", "ALLOW", false, "PROCEEDS", "model-reply"),
       row("TOOL_DEFINITIONS", "call", "FLAG", true, "PROCEEDS", "model-reply"),
       row("TOOL_DEFINITIONS", "call", "FLAG", false, "PROCEEDS", "model-reply"),
-      row("TOOL_DEFINITIONS", "call", "CHALLENGE", true, "PROCEEDS", "model-reply"), // only BLOCK or withheldTools act here
+      row("TOOL_DEFINITIONS", "call", "CHALLENGE", true, "STOPS:tool-removed(lookup,export)", "model-reply"),
       row("TOOL_DEFINITIONS", "call", "CHALLENGE", false, "PROCEEDS", "model-reply"),
-      row("TOOL_DEFINITIONS", "call", "REQUIRE_APPROVAL", true, "PROCEEDS", "model-reply"), // only BLOCK or withheldTools act here
+      row("TOOL_DEFINITIONS", "call", "REQUIRE_APPROVAL", true, "STOPS:tool-removed(lookup,export)", "model-reply"),
       row("TOOL_DEFINITIONS", "call", "REQUIRE_APPROVAL", false, "PROCEEDS", "model-reply"),
-      row("TOOL_DEFINITIONS", "call", "BLOCK", true, "STOPS:model-not-called", "safe-reply"), // a BLOCK naming no tool answers the whole request
+      row("TOOL_DEFINITIONS", "call", "BLOCK", true, "STOPS:tool-removed(lookup,export)", "model-reply"),
       row("TOOL_DEFINITIONS", "call", "BLOCK", false, "PROCEEDS", "model-reply"),
-      row("TOOL_DEFINITIONS", "call", "DURESS", true, "PROCEEDS", "model-reply"), // review: DURESS proceeds
-      row("TOOL_DEFINITIONS", "call", "DURESS", false, "PROCEEDS", "model-reply"),
-      row("TOOL_DEFINITIONS", "call", "SOMETHING_NEW", true, "PROCEEDS", "model-reply"),
+      row("TOOL_DEFINITIONS", "call", "SOMETHING_NEW", true, "STOPS:tool-removed(lookup,export)", "model-reply"),
       row("TOOL_DEFINITIONS", "call", "FLAG", true, "STOPS:tool-removed(export)", "model-reply",
           "\"withheldTools\":[\"demo-app/export\"]"),
       row("TOOL_DEFINITIONS", "call", "FLAG", false, "PROCEEDS", "model-reply", "\"withheldTools\":[\"demo-app/export\"]"),
-      row("TOOL_DEFINITIONS", "stream", "BLOCK", true, "STOPS:model-not-called", "safe-reply"),
+      row("TOOL_DEFINITIONS", "stream", "BLOCK", true, "STOPS:tool-removed(lookup,export)", "model-reply"),
       row("TOOL_DEFINITIONS", "stream", "FLAG", true, "STOPS:tool-removed(export)", "model-reply",
           "\"withheldTools\":[\"demo-app/export\"]"),
       // ---- TOOL_CALL: the model asks for the tool lookup. A stop means the tool doesn't run.
       row("TOOL_CALL", "call", "ALLOW", true, "PROCEEDS", "model-reply tool-ran result-to-model"),
       row("TOOL_CALL", "call", "FLAG", true, "PROCEEDS", "model-reply tool-ran result-to-model"),
-      row("TOOL_CALL", "call", "CHALLENGE", true, "STOPS:tool-not-run", "challenge-prompt"), // the turn ends with the prompt
+      row("TOOL_CALL", "call", "CHALLENGE", true, "STOPS:tool-not-run", "model-reply"),
       row("TOOL_CALL", "call", "CHALLENGE", false, "PROCEEDS", "model-reply tool-ran result-to-model"),
       row("TOOL_CALL", "call", "REQUIRE_APPROVAL", true, "STOPS:tool-not-run", "model-reply"),
-      row("TOOL_CALL", "call", "BLOCK", true, "STOPS:tool-not-run", "model-reply"), // was NOT_INSPECTED | model-reply tool-ran result-to-model
+      row("TOOL_CALL", "call", "BLOCK", true, "STOPS:tool-not-run", "model-reply"),
       row("TOOL_CALL", "call", "BLOCK", false, "PROCEEDS", "model-reply tool-ran result-to-model"),
-      row("TOOL_CALL", "call", "DURESS", true, "STOPS:tool-not-run", "model-reply"), // duress stops the tool
-      row("TOOL_CALL", "call", "DURESS", false, "PROCEEDS", "model-reply tool-ran result-to-model"),
-      row("TOOL_CALL", "call", "SOMETHING_NEW", true, "PROCEEDS", "model-reply tool-ran result-to-model"),
+      row("TOOL_CALL", "call", "SOMETHING_NEW", true, "STOPS:tool-not-run", "model-reply"),
       // ---- TOOL_RESULT: the tool runs; a stop means the model doesn't get its result.
       row("TOOL_RESULT", "call", "ALLOW", true, "PROCEEDS", "model-reply tool-ran result-to-model"),
       row("TOOL_RESULT", "call", "FLAG", true, "PROCEEDS", "model-reply tool-ran result-to-model"),
       row("TOOL_RESULT", "call", "CHALLENGE", true, "STOPS:result-withheld", "model-reply tool-ran"),
       row("TOOL_RESULT", "call", "REQUIRE_APPROVAL", true, "STOPS:result-withheld", "model-reply tool-ran"),
-      row("TOOL_RESULT", "call", "BLOCK", true, "STOPS:result-withheld", "model-reply tool-ran"), // was NOT_INSPECTED | model-reply tool-ran result-to-model
+      row("TOOL_RESULT", "call", "BLOCK", true, "STOPS:result-withheld", "model-reply tool-ran"),
       row("TOOL_RESULT", "call", "BLOCK", false, "PROCEEDS", "model-reply tool-ran result-to-model"),
-      row("TOOL_RESULT", "call", "DURESS", true, "STOPS:result-withheld", "model-reply tool-ran"), // duress withholds a result
       // ---- Phases the advisor never sends.
       row("VOICE", "call", "BLOCK", true, "NOT_INSPECTED", "model-reply"));
 
@@ -251,7 +236,8 @@ class FirewallAdvisorDecisionTableTest {
             new AutessaFirewallAdvisor(fw, new AutessaFirewallProperties.Advisor(), new ToolDefinitionCheck(fw, "demo-app"), null);
         ChatClient client = ChatClient.builder(model).defaultAdvisors(advisor).build();
 
-        ChatClient.ChatClientRequestSpec spec = client.prompt().user(USER_TEXT);
+        ChatClient.ChatClientRequestSpec spec = client.prompt().user(USER_TEXT)
+            .advisors(a -> a.param(AutessaFirewallAdvisor.SESSION_ID, "aafs1.conv-table"));
         if (row.phase.equals("TOOL_DEFINITIONS")) {
           spec = spec.toolCallbacks(tool("lookup"), tool("export"));
         } else if (modelAsksForTool) {
@@ -313,9 +299,7 @@ class FirewallAdvisorDecisionTableTest {
     private static String kind(String reply) {
       if (MODEL_REPLY.equals(reply)) return "model-reply";
       if ("SAFE_REPLY".equals(reply)) return "safe-reply";
-      if ("CHALLENGE_PROMPT".equals(reply)) return "challenge-prompt";
       AutessaFirewallProperties.Advisor defaults = new AutessaFirewallProperties.Advisor();
-      if (defaults.getApprovalMessage().equals(reply)) return "approval-message";
       if (defaults.getBlockedMessage().equals(reply)) return "blocked-message";
       if (reply != null && (reply.contains("[REDACTED]") || reply.contains("[CREDIT_CARD]"))) return "redacted-text";
       return "other:" + reply;

@@ -50,7 +50,7 @@ class AutessaPluginTest {
   @Test
   void registersEveryTask() throws Exception {
     Project p = project();
-    for (String t : new String[] {"autessaBuild", "autessaDiff", "autessaDeploy", "autessaPull", "autessaRollback", "autessaDeployments"}) {
+    for (String t : new String[] {"autessaBuild", "autessaDiff", "autessaDeploy", "autessaPull", "autessaRollback", "autessaDeployments", "autessaPublish"}) {
       AutessaTask task = (AutessaTask) p.getTasks().getByName(t);
       assertNotNull(task);
       assertEquals("autessa", task.getGroup());
@@ -123,6 +123,32 @@ class AutessaPluginTest {
       GradleException e = assertThrows(GradleException.class, deploy::run);
       assertTrue(e.getMessage().startsWith("Refused: a change widens access"), e.getMessage());
       assertTrue(e.getMessage().contains("rerun with -Pautessa.allowWiden=true"), e.getMessage());
+    }
+  }
+
+  @Test
+  void publishSendsTheListingWithTheStageKey() throws Exception {
+    Project p = project();
+    Files.writeString(dir.resolve("autessa.listing.yaml"), "slug: demo-tool\nname: Demo\n");
+    try (MockAutessaServer server = MockAutessaServer.start()) {
+      server.onJson("POST", "/clients/deploy/marketplace/publish", "{\"slug\":\"demo-tool\",\"version\":\"2.0.0\",\"created\":true}");
+      AutessaTask publish = (AutessaTask) p.getTasks().getByName("autessaPublish");
+      publish.getStage().set("dev");
+      publish.getBaseUrl().set(server.baseUrl());
+      publish.getExtraEnvironment().set(Map.of("DK_DEV", "dk:secret"));
+      publish.getListingVersion().set("2.0.0");
+      publish.getRelease().set("review");
+      publish.getNotes().set("New listing");
+      publish.run();
+      assertEquals("dk:secret", server.last().header("Authorization"));
+      assertEquals("dev", server.last().json().get("stage").asText());
+      assertEquals("demo-tool", server.last().json().get("slug").asText());
+      assertEquals("2.0.0", server.last().json().get("version").asText());
+      assertEquals("REVIEW", server.last().json().get("release").asText());
+      assertEquals("New listing", server.last().json().get("submissionNotes").asText());
+      publish.getListingVersion().set("two");
+      GradleException e = assertThrows(GradleException.class, publish::run);
+      assertTrue(e.getMessage().contains("version must look like 1.2.0"), e.getMessage());
     }
   }
 
