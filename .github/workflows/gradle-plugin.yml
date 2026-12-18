@@ -29,7 +29,7 @@ jobs:
           if ! curl -sfI "https://repo1.maven.org/maven2/com/autessa/autessa-cdk/$V/autessa-cdk-$V.pom" >/dev/null; then
             echo "::error::com.autessa:autessa-cdk:$V isn't on Maven Central yet. Publish it there first (release workflow, then Publish in the Central Portal)."; exit 1
           fi
-          if curl -sfI "https://plugins.gradle.org/m2/com/autessa/cdk/com.autessa.cdk.gradle.plugin/$V/com.autessa.cdk.gradle.plugin-$V.pom" >/dev/null; then
+          if curl -sfIL "https://plugins.gradle.org/m2/com/autessa/cdk/com.autessa.cdk.gradle.plugin/$V/com.autessa.cdk.gradle.plugin-$V.pom" >/dev/null; then
             echo "com.autessa.cdk $V is already on the Plugin Portal; nothing to publish." | tee -a "$GITHUB_STEP_SUMMARY"
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
