@@ -10,7 +10,7 @@ Read the bank accounts, balances and transactions of the bank connections you ma
 <dependency>
   <groupId>com.autessa</groupId>
   <artifactId>autessa-bank</artifactId>
-  <version>0.2.0</version>
+  <version>0.2.1</version>
 </dependency>
 ```
 

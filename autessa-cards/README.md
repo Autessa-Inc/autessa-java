@@ -14,7 +14,7 @@ Let your AI agent pay from your company's prepaid balance with Agent Cards. The 
 <dependency>
   <groupId>com.autessa</groupId>
   <artifactId>autessa-cards</artifactId>
-  <version>0.2.0</version>
+  <version>0.2.1</version>
 </dependency>
 ```
 

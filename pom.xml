@@ -21,7 +21,7 @@
 
   <groupId>com.autessa</groupId>
   <artifactId>autessa-java-parent</artifactId>
-  <version>0.2.0</version>
+  <version>0.2.1</version>
   <packaging>pom</packaging>
 
   <name>Autessa for Java</name>

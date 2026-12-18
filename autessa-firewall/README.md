@@ -10,7 +10,7 @@ The Autessa AI Application Firewall for Java, for teams putting an AI agent in f
 <dependency>
   <groupId>com.autessa</groupId>
   <artifactId>autessa-firewall</artifactId>
-  <version>0.2.0</version>
+  <version>0.2.1</version>
 </dependency>
 ```
 

@@ -10,7 +10,7 @@ Ask a person to approve something your agent wants to do (a refund, a wire, a re
 <dependency>
   <groupId>com.autessa</groupId>
   <artifactId>autessa-approvals</artifactId>
-  <version>0.2.0</version>
+  <version>0.2.1</version>
 </dependency>
 ```
 
