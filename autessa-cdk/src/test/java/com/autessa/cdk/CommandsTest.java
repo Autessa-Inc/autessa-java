@@ -89,6 +89,50 @@ class CommandsTest {
         .build();
   }
 
+  /** A project with one app, defined in code. */
+  public static final class OneApp implements AutessaProject {
+    @Override
+    public Project define() {
+      Project p = Project.create("desk");
+      p.app("web").dir("web");
+      return p;
+    }
+  }
+
+  @Test
+  void devServesAnAppDefinedInCode() throws Exception {
+    Files.createDirectories(dir.resolve("web"));
+    Files.writeString(dir.resolve("web/index.html"), "<html><head></head><body>from code</body></html>");
+    var lines = new java.util.concurrent.LinkedBlockingQueue<String>();
+    var failure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+    AutessaCommands cmd = AutessaCommands.builder().projectDir(dir).projectClass(OneApp.class.getName())
+        .classLoader(getClass().getClassLoader()).environment(k -> null).output(lines::add).build();
+    Thread dev = new Thread(() -> {
+      try {
+        cmd.dev(null, 5496, null, true);
+      } catch (Throwable e) {
+        failure.set(e);
+        lines.add("stopped: " + e.getMessage());
+      }
+    });
+    dev.start();
+    try {
+      String line;
+      do {
+        line = lines.poll(60, java.util.concurrent.TimeUnit.SECONDS);
+        assertTrue(line != null && !line.startsWith("stopped:"), String.valueOf(line));
+      } while (!line.startsWith("Serving 1 app(s)"));
+      var page = java.net.http.HttpClient.newHttpClient().send(
+          java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://localhost:5496/")).build(),
+          java.net.http.HttpResponse.BodyHandlers.ofString());
+      assertTrue(page.body().contains("from code"));
+    } finally {
+      dev.interrupt();
+      dev.join(10_000);
+    }
+    assertEquals(null, failure.get());
+  }
+
   @Test
   void diffSendsResolvedManifestWithTheStageKey() {
     server.onJson("GET", "/clients/deploy/files/missing", "{\"missing\":[]}");

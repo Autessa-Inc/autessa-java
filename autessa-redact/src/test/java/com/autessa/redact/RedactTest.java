@@ -315,6 +315,21 @@ class RedactTest {
     assertFalse(Files.exists(spool));
   }
 
+  @Test
+  void aFailedLastChunkDeletesTheSpool() {
+    server.onJson("POST", "/clients/call-redaction/items", "{\"itemId\":\"f1\",\"status\":\"RECEIVING\"}");
+    server.on("PUT", "/clients/call-redaction/items/f1/chunks/0", req -> Response.ok("{}"));
+    server.on("PUT", "/clients/call-redaction/items/f1/chunks/1", req -> Response.json(400, "{\"errors\":[\"Bad chunk\"]}"));
+    ChunkedUpload up = redact.startChunkedUpload(
+        new RedactCreateItemRequest().format(FormatEnum.PCM16).sampleRateHz(16000).channels(1), 2);
+    up.write(0, new byte[] {1, 2, 3});
+    Path spool = up.spoolPath();
+    assertTrue(Files.exists(spool));
+    assertThrows(ValidationException.class, up::finish);
+    assertFalse(Files.exists(spool));
+    assertTrue(server.requests().stream().noneMatch(r -> r.path().endsWith("/finalize")));
+  }
+
   private static byte[] readAll(Path p) {
     try {
       return Files.readAllBytes(p);

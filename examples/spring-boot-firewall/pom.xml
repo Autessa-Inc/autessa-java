@@ -31,7 +31,7 @@
   <properties>
     <autessa.module.name>com.example.chat</autessa.module.name>
     <!-- The example runs on Spring Boot 4 and Spring AI 2; the starter works with Boot 3.5 and 4. -->
-    <spring-boot.version>4.0.9</spring-boot.version>
+    <spring-boot.version>4.0.11</spring-boot.version>
     <spring-ai.version>2.0.2</spring-ai.version>
   </properties>
 
