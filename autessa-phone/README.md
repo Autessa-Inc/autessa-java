@@ -10,7 +10,7 @@ Get a phone number answered by your agent. Autessa handles the phone line, speec
 <dependency>
   <groupId>com.autessa</groupId>
   <artifactId>autessa-phone</artifactId>
-  <version>0.2.1</version>
+  <version>0.3.0</version>
 </dependency>
 ```
 

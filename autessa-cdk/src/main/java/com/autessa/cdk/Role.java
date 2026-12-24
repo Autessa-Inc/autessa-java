@@ -29,7 +29,12 @@ import java.util.List;
 public final class Role extends Construct {
 
   private String name;
+  private String description;
+  private final List<String[]> assignments = new ArrayList<>();
   private final List<String> permissions = new ArrayList<>();
+  private Table memberTable;
+  private String emailColumn;
+  private final List<String[]> memberRules = new ArrayList<>();
 
   Role(String logicalId) {
     super(logicalId);
@@ -45,6 +50,35 @@ public final class Role extends Construct {
     return this;
   }
 
+  public Role description(String description) {
+    this.description = description;
+    return this;
+  }
+
+  /** Gives the role to everyone with this existing company role, by name (for example {@code Support}). */
+  public Role assignCompanyRole(String roleName) {
+    assignments.add(new String[] {"ROLE", "name", roleName});
+    return this;
+  }
+
+  /** Gives the role to a team, by name. */
+  public Role assignGroup(String groupName) {
+    assignments.add(new String[] {"TEAM", "name", groupName});
+    return this;
+  }
+
+  /** Gives the role to one member, by a variable holding their email (so real addresses stay out of code). */
+  public Role assignMember(Variable emailVariable) {
+    assignments.add(new String[] {"USER", "email", emailVariable.ref()});
+    return this;
+  }
+
+  /** Gives the role to the whole company. */
+  public Role assignCompany() {
+    assignments.add(new String[] {"COMPANY", null, null});
+    return this;
+  }
+
   /**
    * Shorthand for table policies: {@code <table>_READ} (every row, read-only) or {@code <table>_WRITE}
    * (every row, writable), where {@code <table>} is a table in this project, or {@code TABLE} for all of
@@ -55,13 +89,57 @@ public final class Role extends Construct {
     return this;
   }
 
+  /**
+   * Also gives the role to the people in a project table, such as a team list, whose row meets every
+   * {@link #memberWhere} and {@link #memberWhereContains}. Make that table {@link Table#roleOnly()}.
+   *
+   * @param emailColumn holds the person's account email
+   */
+  public Role members(Table table, String emailColumn) {
+    this.memberTable = java.util.Objects.requireNonNull(table, "table");
+    this.emailColumn = java.util.Objects.requireNonNull(emailColumn, "emailColumn");
+    return this;
+  }
+
+  /** The column's value as text. */
+  public Role memberWhere(String column, String equals) {
+    memberRules.add(new String[] {column, "equals", equals});
+    return this;
+  }
+
+  /** The column is text that holds a JSON list with this in it. */
+  public Role memberWhereContains(String column, String contains) {
+    memberRules.add(new String[] {column, "contains", contains});
+    return this;
+  }
+
   @Override
   protected ObjectNode toManifest(ObjectMapper m) {
     ObjectNode n = m.createObjectNode();
     n.put("logicalId", logicalId());
     n.put("name", displayName());
+    putIfSet(n, "description", description, m);
+    if (!assignments.isEmpty()) {
+      var list = n.putArray("assignments");
+      for (String[] a : assignments) {
+        ObjectNode p = list.addObject().put("type", a[0]);
+        if (a[1] != null) {
+          p.put(a[1], a[2]);
+        }
+      }
+    }
     if (!permissions.isEmpty()) {
       permissions.forEach(n.putArray("permissions")::add);
+    }
+    if ((memberTable == null) != memberRules.isEmpty()) {
+      throw new IllegalArgumentException("Role " + logicalId() + " needs both members and a memberWhere, or neither");
+    }
+    if (memberTable != null) {
+      ObjectNode members = n.putObject("members");
+      members.put("table", memberTable.logicalId());
+      members.put("emailColumn", emailColumn);
+      var where = members.putArray("where");
+      memberRules.forEach(r -> where.addObject().put("column", r[0]).put(r[1], r[2]));
     }
     return n;
   }

@@ -10,7 +10,7 @@ The Autessa client that every feature library is built on: your key, retries, ty
 <dependency>
   <groupId>com.autessa</groupId>
   <artifactId>autessa-core</artifactId>
-  <version>0.2.1</version>
+  <version>0.3.0</version>
 </dependency>
 ```
 
@@ -56,6 +56,7 @@ AutessaClient client = AutessaClient.builder()
     .baseUrl("https://api.autessa.com")    // default: env AUTESSA_BASE_URL, else this
     .timeout(Duration.ofSeconds(30))       // per request
     .maxAttempts(5)                        // 1 turns retries off
+    .headers(Map.of("X-Example", "value"))  // extra headers, over env AUTESSA_EXTRA_HEADERS (a JSON object)
     .build();
 ```
 

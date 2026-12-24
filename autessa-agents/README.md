@@ -28,7 +28,7 @@ Done: you'll get a text when it's out for delivery.
 <dependency>
   <groupId>com.autessa</groupId>
   <artifactId>autessa-agents</artifactId>
-  <version>0.2.1</version>
+  <version>0.3.0</version>
 </dependency>
 ```
 

@@ -44,7 +44,7 @@ In a Spring Boot project (`spring-boot-starter-parent` 3.5 or 4), import the Spr
     <dependency>
       <groupId>com.autessa</groupId>
       <artifactId>autessa-bom</artifactId>
-      <version>0.2.1</version>
+      <version>0.3.0</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>

@@ -42,7 +42,7 @@ import org.gradle.api.tasks.TaskAction;
 /** One Autessa command. The plugin registers one task per command. */
 public abstract class AutessaTask extends DefaultTask {
 
-  /** build, diff, deploy, pull, rollback, deployments, publish, test, dev, chat or init. */
+  /** build, diff, deploy, pull, rollback, remove, deployments, publish, test, dev, chat or init. */
   @Input
   public abstract Property<String> getCommand();
 
@@ -169,6 +169,15 @@ public abstract class AutessaTask extends DefaultTask {
   @Optional
   public abstract Property<String> getNotes();
 
+  /** remove: the project's name, so it doesn't ask ({@code -Pautessa.confirm=...}). */
+  @Input
+  @Optional
+  public abstract Property<String> getConfirm();
+
+  /** remove: also revoke the company's deploy keys that deploy only this project ({@code -Pautessa.revokeDeployKeys}). */
+  @Input
+  public abstract Property<Boolean> getRevokeDeployKeys();
+
   /** Your compiled classes and dependencies, to load the project class from. */
   @Classpath
   public abstract ConfigurableFileCollection getProjectClasspath();
@@ -219,6 +228,13 @@ public abstract class AutessaTask extends DefaultTask {
             getAdopt().get(), getAllowDestructive().get());
         case "pull" -> cmd.pull(stage, resources(), getForce().get());
         case "rollback" -> cmd.rollback(stage, getTo().getOrNull());
+        case "remove" -> {
+          if (stage == null || stage.isBlank()) {
+            throw new GradleException("Name the stage to remove the project from: -Pautessa.stage=<stage>.");
+          }
+          var in = new java.io.BufferedReader(new java.io.InputStreamReader(System.in, java.nio.charset.StandardCharsets.UTF_8));
+          cmd.remove(stage, getConfirm().getOrNull(), getRevokeDeployKeys().get(), getWaitForResult().get(), in);
+        }
         case "deployments" -> cmd.deployments(stage, getLimit().get());
         case "publish" -> cmd.publish(
             stage, getListingVersion().getOrNull(), getChangelog().getOrNull(), getRelease().getOrNull(), getNotes().getOrNull());

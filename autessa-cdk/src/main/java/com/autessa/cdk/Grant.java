@@ -85,6 +85,13 @@ public final class Grant extends Construct {
     return this;
   }
 
+  /** The whole company. */
+  public Grant company() {
+    this.principalKind = "COMPANY";
+    this.principalRef = null;
+    return this;
+  }
+
   public Grant on(Construct resource) {
     this.resource = resource;
     return this;
@@ -97,7 +104,7 @@ public final class Grant extends Construct {
 
   @Override
   protected ObjectNode toManifest(ObjectMapper m) {
-    Objects.requireNonNull(principalKind, "grant " + logicalId() + " needs companyRole(), group() or member()");
+    Objects.requireNonNull(principalKind, "grant " + logicalId() + " needs companyRole(), group(), member() or company()");
     Objects.requireNonNull(resource, "grant " + logicalId() + " needs on(resource)");
     Objects.requireNonNull(level, "grant " + logicalId() + " needs level()");
     ObjectNode n = m.createObjectNode();

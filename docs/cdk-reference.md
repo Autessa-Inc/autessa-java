@@ -5,7 +5,7 @@ The full reference for [autessa-cdk](../autessa-cdk/README.md), the [Maven plugi
 ## The short path: an agent
 
 ```bash
-mvn com.autessa:autessa-cdk-maven-plugin:0.2.1:init -Dautessa.template=agent -Dautessa.name=order-helper
+mvn com.autessa:autessa-cdk-maven-plugin:0.3.0:init -Dautessa.template=agent -Dautessa.name=order-helper
 cd order-helper
 mvn autessa-cdk:test                                  # offline: the model is stubbed
 mvn autessa-cdk:chat -Dautessa.agent=OrderHelper      # your tools locally; Autessa answers as the deployed agent would
@@ -38,7 +38,7 @@ p.agent("OrderHelper")
   <dependency>
     <groupId>com.autessa</groupId>
     <artifactId>autessa-cdk</artifactId>
-    <version>0.2.1</version>
+    <version>0.3.0</version>
   </dependency>
 </dependencies>
 <build>
@@ -46,7 +46,7 @@ p.agent("OrderHelper")
     <plugin>
       <groupId>com.autessa</groupId>
       <artifactId>autessa-cdk-maven-plugin</artifactId>
-      <version>0.2.1</version>
+      <version>0.3.0</version>
     </plugin>
   </plugins>
 </build>
@@ -288,23 +288,42 @@ Every construct takes a logical id: unique in the project, letters, digits, `_` 
 
 | Construct | Example |
 |---|---|
-| `Table` | `p.table("tickets").column("body", LONG_TEXT, c -> c.sensitive()).select("status", "OPEN", "CLOSED").vectorize("body").knowledgeBase(true).index(true, "externalId")` |
-| Row-level security | `tickets.rowLevelSecurity("own-rows", List.of(READ), Map.of(...predicate...), staffRole)` |
+| `AnalyticsTable` | `p.analyticsTable("web-events").column("seen_at", AnalyticsType.TIMESTAMPTZ, c -> c.nullable(false)).column("client", AnalyticsType.STRUCT, c -> c.field("ip", AnalyticsType.IP)).partitionBy("seen_at", AnalyticsTable.Transform.DAY).sortBy("seen_at", AnalyticsTable.Direction.DESC)`. Column options: `nullable`, `masked`, `comment`, `pii`, `unit`, `synonyms`, `sourceName` |
+| `Table` | `p.table("tickets").column("body", LONG_TEXT, c -> c.sensitive().comment("...")).select("status", "OPEN", "CLOSED").vectorize("body").knowledgeBase(true).index(true, "externalId")`, `.tags("hr")`, `.appendOnly()`. A column's `defaultValue(...)` is a plain value of its type (a number, a list for `MULTI_SELECT`), written as the platform's typed value |
+| Row-level security | `tickets.rowLevelSecurity("own-rows", List.of(READ), Map.of(...predicate...), staffRole)`; with column rules or its own write check: `tickets.rowLevelSecurity("staff", List.of(READ, WRITE), predicate, r -> r.hide("salary").mask("ssn", MaskStrategy.LAST_FOUR).readOnly("status").writePredicate(Map.of(...)), staffRole)`. One policy per role and table |
+| `Trigger` | `p.trigger("on-new").table(tickets).on("ROW_INSERTED").runTool(triage)`; also `.runAgent(agent)`, `.runManager(manager)`, `.updateDb(Map)`, `.condition(Map)`, `.enabled(false)`. It deploys in its table's schema |
 | `Type` | `p.type("Order").source("types/order.as")`: a shared AutessaScript type, shipped by content hash like tool sources (or `.script("...")` inline) |
-| `Tool` | `p.tool("triage").source("tools/triage.as").description("...").inputSchema("{...}")`, `.authGate(...)`. Each `inputSchema` property also deploys as one of the tool's arguments (its description, or its name; `required` from the schema), which is what an agent calls it with; `arguments` set with `.property(...)` win |
+| `Tool` | `p.tool("triage").source("tools/triage.as").description("...").inputSchema("{...}")`, `.authGate(...)`, `.connectors(inbox)`, `.secrets(token)`. Each `inputSchema` property also deploys as one of the tool's arguments (its description, or its name; `required` from the schema), which is what an agent calls it with; `arguments` set with `.property(...)` win |
 | Saved payment tools | `p.saveMethodLinkTool(id)`, `p.listMethodsTool(id)`, `p.revokeMethodTool(id)`, `p.chargeSavedMethodTool(id)`. See [below](#saved-payments-caller-checks-and-app-keys) |
 | `AppKey` | `p.appKey("site-key").secretName("...").allowedHost("...").boundTool(tool).scope(table, "READ")` |
+| `WorkQueue` | `p.workQueue("reads").maxConcurrency(5).stages("read", "check").pauseForUpgrades()`; see [App updates](#app-updates) for `.staleAfterUpgrade()` and `.refuseWhileUpdateRequired(false)` |
+| `UpgradeStep` | `p.upgradeStep("fill-status").tool(fillStatus)`, `.required()` |
+| `LiveCount` | `p.liveCount("by-status").table(files).columns("batch", "status")` |
+| `ChangeLog` | `p.changeLog("history").table(files).columns("status")` |
+| `BucketFeed` | `p.bucketFeed("buckets").queue(intake).tool(takeIn).connectionTools(manageBuckets)` |
+| `Check` | `p.check("stuck").queue(checks).tool(findStuck).everySeconds(20)` |
+| `UploadTable` | `p.uploadTable("incoming").table(files).handOver(intake, takeIn).uploadKeysOnly()`, with upload keys `.uploadKeys(staff, keysRole)` ([below](#upload-keys)) |
+| `NotifyTarget` | `p.notifyTarget("order-events").description("...").senderTools(ship).adminTools(settings)` ([below](#notify-targets)) |
+| `Metric` | `p.metric("finished").name("RecordsFinished").dimensions("Lane")`, `.gauge()`, `.unit(Metric.Unit.SECONDS)` ([below](#metrics-and-alarms)) |
+| `Alarm` | `p.alarm("stalled").metric(finished).comparison(Alarm.Comparison.LT).threshold(1).periods(3).periodSeconds(600)` |
+| A role for the people in a table | `p.role("reviewer").members(team, "email").memberWhere("role", "reviewer")`, with `team.roleOnly()` |
+| `Content` | `p.content("library").table(prompts).key("prompt_key").source("prompts.json")` |
 | `Agent` | `p.agent("support").instructions("...").model("small").tools(triage).firewall(policy).memory(Map.of(...))`; `.tools(...)` attaches them to the agent, `.knowledge(tickets)`, `.firewall(Map.of("mode", "ENFORCE"))` (a policy of its own, `<id>-firewall`), and any other setting with `.agent(Map)` or `.property(key, value)`, which win over the shorthand |
-| `App` | `p.app("portal").dir("apps/portal").buildDir("apps/portal/dist").entry("index.html").grants(g -> g.tools(lookup).agents(agent).table(orders, "READ"))` |
+| `Manager` | `p.manager("desk").instructions("...").agents(billing, support)`: one entry point that hands each request to one of its agents |
+| `McpServer` | `p.mcpServer("docs").url("https://...").authType(McpServer.AuthType.BEARER_TOKEN).authSecret(token)`, used with `agent.mcpServer(docs)` |
+| `ScheduledEvent` | `p.scheduledEvent("nightly").target(tool).cron("0 2 * * *").timeZone("UTC")`; the target is a tool, agent or manager |
+| `Webhook` | `p.webhook("inbound").target(agent)`; the target is a tool, agent, manager or table |
+| `ExternalConnector` | `p.externalConnector("inbox").connectorType("GMAIL").connectorName("Support inbox")`: links to the company's own connection; a deploy never makes one |
+| `App` | `p.app("portal").dir("apps/portal").buildDir("apps/portal/dist").entry("index.html").grants(g -> g.tools(lookup).agents(agent).table(orders, "READ"))`, `.description("...")`, `.publish(false)` (push only; apps are published by default), `.deleteMissingFiles(false)` |
 | `PhoneNumber` | `p.phoneNumber("main").areaCode("206").routeTo(agent).greeting("...")`, an existing number with `.number("+12065550100")`, or your own agent: `.routeToExternalAgent(PhoneNumber.externalAgent("wss://...", "TEXT").authSecret(secret).firewall(true).redactAfterCall(true))` |
 | `FirewallPolicy` | `p.firewallPolicy("strict").set("mode", "ENFORCE")` |
-| `Role` | `p.role("staff").name("Support staff").permissions("TICKETS_READ")`: which table rows people see. Not a company role, so it can't be a `Grant` principal. |
-| `Grant` | `p.grant("devs-use").companyRole("Developer").on(agent).level(Grant.Level.USE)`; also `.group("name")` and `.member(emailVariable)` |
+| `Role` | `p.role("staff").name("Support staff").description("...").permissions("TICKETS_READ")`: which table rows people see. Held by `.assignCompanyRole("Support")`, `.assignGroup("team")`, `.assignMember(emailVariable)` or `.assignCompany()`. Not a company role, so it can't be a `Grant` principal. |
+| `Grant` | `p.grant("devs-use").companyRole("Developer").on(agent).level(Grant.Level.USE)`; also `.group("name")`, `.member(emailVariable)` and `.company()` |
 | `ApiKeyScope` | `p.apiKeyScope("website").allow(agent, "USE")` |
 | `SecretRef` | `p.secret("crm-token", "CRM_API_TOKEN")`: a name only, never a value; set the value in Autessa. Deploy checks it exists in the tenant. Use `secret.ref()` (`{{secret:crm-token}}`) in fields |
 | `Variable` | `p.variable("model").defaultValue("small")`; use `model.ref()` (it is `{{model}}`) anywhere a string goes |
 
-`build` writes tables, tools and agents under `resources`, apps in the top-level `apps` list (with each file of the app folder by content hash, and its `grants`), roles, grants, row-level security and API key scopes under `permissions`, and each agent's firewall policy in `firewallPolicies`. Types, secret references and phone numbers go under `resources` too (`types`, `secretRefs`, `phoneNumbers`). The build still leaves out, and prints a note for, an app's `agents`, `tools` and `tables` references. A manifest larger than 4 MB is uploaded as a file and sent by its hash.
+`build` writes tables, tools, agents, managers, MCP servers, schedules, webhooks and external connectors under `resources`, apps in the top-level `apps` list (with each file of the app folder by content hash, and its `grants`), roles, grants, row-level security and API key scopes under `permissions`, and each agent's firewall policy in `firewallPolicies`. Types, secret references and phone numbers go under `resources` too (`types`, `secretRefs`, `phoneNumbers`). A table's triggers go in its schema (`dbTriggers`, named in `triggerRefs`). What each resource refers to (an agent's tools, an app's `agents`, `tools` and `tables`, a table's foreign keys...) is written to `resourceDependencies`, which orders the deploy; a reference to something not in the project is refused. A manifest larger than 4 MB is uploaded as a file and sent by its hash.
 
 **Phone numbers.** Deploy binds the explicit `number`, else an unrouted company number that meets the requirement (country, area code, `sms()`), then sets its routing, voice and greeting. It buys a number only when none fits and both of these hold: the stage sets `allowPhonePurchase: true`, and deploy runs with `allowPurchase` (`-Dautessa.allowPurchase=true`, `-Pautessa.allowPurchase=true`, or `cmd.deploy(stage, prune, wait, allowWiden, true)`). The diff marks that change `WILL PURCHASE`. Deploy never releases a number.
 
@@ -321,11 +340,11 @@ p.app("portal").dir("apps/portal").entry("home.html").customDomain("orders.examp
 - Leave `auth` or `customDomain` out and the app's settings stay as they are. If an earlier deploy set them, Autessa undoes only what the project set; a domain added by hand is never removed.
 - `AUTH_CODE` is refused: the access code would be in the project. Turn it on in the app's settings and leave `auth` out of the app.
 
-**App grants.** `grants(...)` lists what the app's visitors may reach: tools, agents, managers (by logical id) and tables with the operations allowed (`READ`, `WRITE`, `DELETE`). Every deploy saves exactly these as the app's hosting permissions, so they are reviewed in the diff (a grant that adds access is marked `WIDENS`). Leave `grants` out and the app's grants stay as they are. The app's `agents(...)`, `tools(...)` and `tables(...)` are not grants. The build refuses a grant to a name that isn't in the project, and grants on a `COMPANY_MEMBERS` app, which acts as each viewer.
+**App grants.** `grants(...)` lists what the app's visitors may reach: tools, agents, managers and tables with the operations allowed (`READ`, `WRITE`, `DELETE`). Every deploy saves exactly these as the app's hosting permissions, so they are reviewed in the diff (a grant that adds access is marked `WIDENS`). Leave `grants` out and the app's grants stay as they are. The app's `agents(...)`, `tools(...)` and `tables(...)` are not grants: they only order the deploy. The build refuses a grant to a name that isn't in the project, and grants on a `COMPANY_MEMBERS` app, which acts as each viewer.
 
 **Role permissions.** `.permissions("TICKETS_READ", "FAQ_WRITE")` is shorthand for table policies: `<table>_READ` (every row, read-only) or `<table>_WRITE` (every row, writable). `<table>` is a table in the project (case, dashes and underscores don't matter), or `TABLE` for all of them. The build refuses anything else. A policy written out for the same table wins, and `pull` returns these as `tablePolicies`. Use row-level security for finer access.
 
-Settings the CDK has no method for go through `.property(key, value)` on tools and agents, and `.set(key, value)` on firewall policies.
+Settings the CDK has no method for go through `.property(key, value)` on tools, agents, managers, schedules and webhooks, and `.set(key, value)` on firewall policies.
 
 ### Saved payments, caller checks and app keys
 
@@ -357,6 +376,55 @@ p.tool("get-balance").source("tools/get-balance.as").authGate(
 p.appKey("site-key").secretName("portal-site-key").allowedHost("api.autessa.com")
     .boundTool(getLogo).scope(assets, "READ").rateLimitPerMinute(600);
 ```
+
+### Notify targets
+
+A notify target is a named place the project's scripts send notices to: an outbound webhook, signed and retried with backoff. The project names it and says which tools may use it; the company sets its https address in the tenant, from a script of one of its `adminTools`. A deploy never sets or reads the address.
+
+```java
+Tool ship = p.tool("ship").source("tools/ship.as");
+Tool settings = p.tool("settings").source("tools/settings.as");
+p.notifyTarget("order-events").description("Where order updates go").senderTools(ship).adminTools(settings);
+```
+
+- `senderTools` may send to it (`notify.send(target, eventJson, dedupKey?)`); `adminTools` may also set, clear and re-key its address (`notify.setUrl`, `notify.clearUrl`, `notify.rotateSecret`). It needs at least one tool, each named once, at most 50 in each list. `description` is at most 500 characters.
+- The receiver checks each notice with `Webhooks.verify(rawBody, signatureHeader, timestampHeader, secret)` from `autessa-core`: `X-Autessa-Signature` is `sha256=<hex HMAC-SHA256(secret, "<X-Autessa-Timestamp>.<body>")>`. Notices arrive at least once, and `X-Autessa-Delivery` is the same on every attempt, so drop one you have seen.
+
+### Metrics and alarms
+
+A metric is a number the project's scripts send, charted per company and project. An alarm watches one and says when it needs a person; its state shows on the tenant's Deployments page.
+
+```java
+Metric finished = p.metric("finished").name("RecordsFinished").dimensions("Lane");
+p.alarm("stalled").metric(finished).dimension("Lane", "long")
+    .comparison(Alarm.Comparison.LT).threshold(1).periods(3).periodSeconds(600);
+```
+
+- Scripts call `metrics.count(name, dims?, n?)` for a `COUNT` metric and `metrics.gauge(name, value)` or `metrics.gauge(name, dims, value)` for a `GAUGE` (`.gauge()`). A name the project doesn't declare is dropped with a warning in the run's log, and the call returns `false`.
+- A name (the logical id when not set) starts with a letter and has only letters, digits and `_`, at most 64; no two metrics share one, whatever the case, and the deploy refuses names the platform keeps for its own metrics. `unit` is `COUNT` (the default), `SECONDS`, `MILLISECONDS`, `BYTES`, `PERCENT` or `NONE`.
+- At most 3 dimensions, named like metrics (at most 32). `Stage`, `Project`, `Company` and `Pool` are added by the platform and refused. A script's dimension values are short codes, and a run may use at most 25 values of each.
+- An alarm is in ALARM while each of its last `periods` (1 to 60, default 1) whole periods breaches. `periodSeconds` is whole minutes, 60 to 86400 (default 300), and `periods × periodSeconds` is at most one day. `statistic` is `SUM` (the default; no data is 0) or `MAX` (no data never breaches). `comparison` (`GT`, `GTE`, `LT`, `LTE`) and `threshold` are required. `dimension(name, value)` narrows it to values of the metric's own dimensions.
+- At most 50 metrics and 50 alarms. Company admins see each alarm's state in the tenant.
+
+### Upload keys
+
+Upload keys are the company's keys for sending files into one upload table and nothing else, made, rotated and revoked by people from the project's apps. The upload table needs `uploadKeysOnly()`, and names two different roles: the people who may make keys, and the role the keys act under.
+
+```java
+Role staff = p.role("staff").permissions("FILES_READ");
+Role keys = p.role("upload-keys").permissions("FILES_WRITE");
+p.uploadTable("incoming").table(files).uploadKeysOnly().uploadKeys(staff, keys);
+```
+
+The keys act with no person behind them, so the build refuses a wider `actsAs` role, as a deploy would: it may have only `<table>_WRITE` on this table (one policy, as a permission or one row-level security entry), nobody may hold it (no `members`), and it must have that policy. Rows a key sends carry `uploaded_by = "upload-key:<keyId>"`.
+
+### App updates
+
+When a deploy brings a project's tenants work that must happen before new work, say so on the project:
+
+- `upgradeStep(...).required()`: the project's queues take no new work until the step is done. A failed one shows in the app's update status, and a company admin's Update click tries it again.
+- Every queue refuses new work while a required update or upgrade step is pending (HTTP 409, code `APP_UPDATE_REQUIRED`); work queued by running items still goes on. `.refuseWhileUpdateRequired(false)` keeps a queue taking new work.
+- `workQueue(...).staleAfterUpgrade()`: an item queued before a deploy that changed an agent or tool it names completes without running, with result `{skipped: STALE_AFTER_UPGRADE}`, and the project queues it again.
 
 ### Stages
 
@@ -405,6 +473,7 @@ The same in Maven (`mvn autessa-cdk:<command>`), Gradle (`gradle autessa<Command
 | `diff` | A server-side preview: creates, updates, deletes, permission changes, and drift. Changes that give anyone more access are marked `WIDENS`. Add `failOnWiden` to fail CI on them. `deploy` runs the same preview first and refuses widening changes unless `allowWiden` is set. Changes that cost money (buying a phone number) are marked `WILL PURCHASE`, with a banner above the plan; `deploy` refuses them unless `allowPurchase` is set |
 | `deploy` | Uploads only new files, previews, applies, and waits. `prune` also deletes resources removed from the project |
 | `rollback` | Back to the last good deployment, or `to=<deploymentId>` |
+| `remove` | Removes the whole project from a stage. It previews first and prints each step: `REMOVE` (deleted; a deploy key is revoked), `RELEASE` (left in the tenant, no longer tracked, such as what the project adopted), `FORGET` and `KEEP`, with table row counts, and `DELETES DATA` on each step that deletes data people may have written. Then you type the project's name; in a pipeline, pass it as `confirm=<project name>` instead. The removal sends the preview's fingerprint, so it does exactly what was shown, and is followed like a deploy (`wait=false` to return at once). Running it again finishes a removal that stopped part-way. `revokeDeployKeys` also revokes the company's deploy keys that deploy only this project. A deploy key kept by Autessa operators needs an operator to approve the removal first |
 | `deployments` | Recent deployments |
 | `publish` | Publishes what one stage has deployed to the Marketplace, as the listing in `autessa.listing.yaml` (below): created the first time, then a new version each time. `listingVersion=1.2.0` (default 1.0.0, then the next patch; one the listing already has changes nothing), `changelog`, `release=draft` (default, private to your company's listing editors), `company` (shown to your company) or `review` (submitted; public listings wait for Autessa's review), `notes` (for the reviewers). Not a fanout group: a listing comes from one tenant |
 | `test` | Runs `tests/*.test.yaml` against the local runner, with no account. `beforeDeploy` runs the offline deploy checks |
@@ -418,6 +487,7 @@ cmd.diff("prod", false, true);
 cmd.deploy("prod", false, true);
 cmd.deploy("prod", false, true, false, true);   // allowWiden = false, allowPurchase = true
 cmd.deploy("prod", false, true, false, false, true, true);   // ... adopt = true, allowDestructive = true
+cmd.remove("dev", "support-desk", false, true, null);   // confirm, revokeDeployKeys, wait, typed input
 PublishResult r = cmd.publish("prod", "1.2.0", "New tools", "review", null);   // version, changelog, release, notes
 ```
 
@@ -468,7 +538,7 @@ The first deploy to a tenant may find a table, tool, agent or app already there 
 
 - A column you added is added, an index you turn on or off is applied, and a select option you add is added.
 - A column you dropped is marked `DELETES DATA`, and `deploy` stops until you set `allowDestructive`. A column the project never declared (added by hand, or on an adopted table) is left alone, and `diff` names it.
-- A change Autessa can't make in place, such as a new column type or masking an existing column, stops the preview with what to do instead.
+- Masking an existing column is a change like any other: the deploy seals its values in the background. Unmasking a column, a new column type, or turning on word search for an existing column can't be made in place, and stop the preview with what to do instead.
 
 ```
   + tables           orders                 Already in this tenant under this name.   ADOPT
@@ -493,5 +563,5 @@ A reference can name a table, tool, agent, manager, schedule, webhook, MCP serve
 ### Lower-level APIs
 
 - `ManifestBuilder` (`new ManifestBuilder(dir).build(project)`), `ManifestValidator`, `Variables.resolve(...)`, `ProjectLoader`.
-- `DeployClient`: the deploy endpoints (`preview`, `apply`, `rollback`, `deployments`, `export`, `missingFiles`, `uploadFiles`, `schema`).
+- `DeployClient`: the deploy endpoints (`preview`, `apply`, `rollback`, `removePreview`, `remove`, `deployments`, `export`, `missingFiles`, `uploadFiles`, `schema`). `RemovalPreview` reads and prints a removal's preview.
 - `DiffPrinter`: formats a preview.

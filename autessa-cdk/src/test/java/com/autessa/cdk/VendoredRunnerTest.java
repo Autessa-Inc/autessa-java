@@ -45,7 +45,10 @@ class VendoredRunnerTest {
     for (Map.Entry<String, JsonNode> f : provenance.path("files").properties()) {
       try (InputStream in = getClass().getResourceAsStream(DIR + f.getKey())) {
         assertNotNull(in, f.getKey() + " is missing");
-        String sha = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(in.readAllBytes()));
+        // Hashed with LF line ends, as autessa-js's vendor script records it: a Windows checkout (CRLF) matches too.
+        byte[] lf = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).replace("\r\n", "\n")
+            .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        String sha = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(lf));
         assertEquals(f.getValue().path("sha256").asText(), sha,
             f.getKey() + " changed: re-vendored? Update vendored.json with the autessa-js commit and the new sha256.");
       }

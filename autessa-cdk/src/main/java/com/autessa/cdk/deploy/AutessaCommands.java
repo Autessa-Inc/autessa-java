@@ -531,6 +531,7 @@ public final class AutessaCommands {
 
   /** Sends model turns with AUTESSA_API_KEY, else with the stage's deploy key; null when there is neither. */
   private java.util.function.Function<com.fasterxml.jackson.databind.JsonNode, com.fasterxml.jackson.databind.JsonNode> modelTurns(String stage) {
+    com.autessa.core.ExtraHeaders.fromEnv(env); // A malformed setting stops the run; it isn't a missing key.
     String key = env.apply(AutessaClient.ENV_API_KEY);
     if (key != null && !key.isBlank()) {
       return new com.autessa.cdk.harness.ModelTurnClient(AutessaClient.builder().apiKey(key).baseUrl(baseUrl).environment(env).build());
@@ -699,6 +700,68 @@ public final class AutessaCommands {
       ids.add(r.getDeploymentId());
     }
     return ids;
+  }
+
+  /**
+   * Removes the whole project from each target of a stage: deletes what the stage's deploys made (tables with all their
+   * rows) and releases what they adopted. Each target is previewed first, its steps printed (each one that deletes data
+   * marked {@code DELETES DATA}), and nothing is removed until the project's name is typed on {@code in}, or given as
+   * {@code confirm} (for pipelines). The removal sends the preview's fingerprint, so it does exactly what was shown.
+   *
+   * @param confirm the project's name, or null to ask for it on {@code in}
+   * @param revokeDeployKeys also revoke the company's deploy keys that deploy only this project
+   * @param wait follow each removal until it finishes
+   * @param in where the typed name comes from when {@code confirm} is null
+   * @throws IllegalStateException when the name doesn't match (nothing is removed from that target or any after it), or a
+   *     removal fails
+   */
+  public List<DeploymentResponse> remove(String stage, String confirm, boolean revokeDeployKeys, boolean wait, java.io.BufferedReader in) {
+    String name = projectName();
+    if (name == null) {
+      throw new IllegalStateException("Can't read the project's name, so there is nothing to remove. Check that the project loads.");
+    }
+    if (confirm != null && !confirm.trim().equals(name)) {
+      throw new IllegalStateException("Not removing: confirm is \"" + confirm.trim() + "\", but the project is \"" + name + "\".");
+    }
+    List<DeploymentResponse> results = new ArrayList<>();
+    for (DeployTarget t : targets(stage)) {
+      DeployClient dc = deployClient(t);
+      RemovalPreview preview = dc.removePreview(name, t.stage(), revokeDeployKeys);
+      if (preview.nothingToRemove()) {
+        out.accept("Nothing to remove: project " + name + " has nothing left on " + t.label() + ".");
+        continue;
+      }
+      out.accept(preview.print(t.label()));
+      if (preview.deletesData()) {
+        out.accept("This DELETES DATA on " + t.label() + ", and it can't be undone.");
+      }
+      if (confirm == null) {
+        out.accept("Type the project's name (" + name + ") to remove it from " + t.label() + ":");
+        String typed;
+        try {
+          typed = in == null ? null : in.readLine();
+        } catch (java.io.IOException e) {
+          typed = null;
+        }
+        if (typed == null || !typed.trim().equals(name)) {
+          throw new IllegalStateException("Not removing project " + name + " from " + t.label() + ": the name typed doesn't match.");
+        }
+      }
+      DeploymentResponse started = dc.remove(preview, name, revokeDeployKeys);
+      out.accept("Removal " + started.getDeploymentId() + " started on " + t.label());
+      if (!wait) {
+        results.add(started);
+        continue;
+      }
+      DeploymentResponse d = dc.waitForDeployment(started.getDeploymentId(), pollInterval, DEPLOY_TIMEOUT);
+      results.add(d);
+      if (d.getStatus() != DeploymentResponse.StatusEnum.SUCCEEDED) {
+        throw new IllegalStateException("Removal " + d.getDeploymentId() + " on " + t.label() + " ended " + d.getStatus()
+            + (d.getError() == null ? "" : ": " + d.getError()) + ". Run remove again to finish it.");
+      }
+      out.accept("Removal " + d.getDeploymentId() + " on " + t.label() + " SUCCEEDED");
+    }
+    return results;
   }
 
   /** Lists recent deployments for each target of a stage. */

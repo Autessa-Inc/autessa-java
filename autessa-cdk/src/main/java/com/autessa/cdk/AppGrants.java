@@ -64,6 +64,13 @@ public final class AppGrants {
     return this;
   }
 
+  public AppGrants managers(Manager... managers) {
+    for (Manager mgr : managers) {
+      this.managers.add(mgr.logicalId());
+    }
+    return this;
+  }
+
   /** Managers, by logical id. */
   public AppGrants managers(String... logicalIds) {
     this.managers.addAll(List.of(logicalIds));
@@ -72,6 +79,11 @@ public final class AppGrants {
 
   /** A table, with the operations visitors may use: {@code READ}, {@code WRITE}, {@code DELETE}. */
   public AppGrants table(Table table, String... operations) {
+    return table(table.logicalId(), operations);
+  }
+
+  /** An analytics table, with the operations visitors may use. */
+  public AppGrants table(AnalyticsTable table, String... operations) {
     return table(table.logicalId(), operations);
   }
 
@@ -89,6 +101,15 @@ public final class AppGrants {
       ops.add(o);
     }
     return this;
+  }
+
+  /** Every logical id the grants name: tools, agents, managers, then tables. */
+  List<String> ids() {
+    List<String> out = new ArrayList<>(tools);
+    out.addAll(agents);
+    out.addAll(managers);
+    out.addAll(tables.keySet());
+    return out;
   }
 
   ObjectNode toManifest(ObjectMapper m) {

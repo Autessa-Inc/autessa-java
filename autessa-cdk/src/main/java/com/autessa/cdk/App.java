@@ -49,6 +49,7 @@ public final class App extends Construct {
       Set.of("mode", "publicSlug", "authTableName", "requireEmailVerification", "enabledProviders", "sessionDurationHours");
 
   private String name;
+  private String description;
   private String dir;
   private String buildDir;
   private String entry;
@@ -58,6 +59,8 @@ public final class App extends Construct {
   private final List<Construct> tools = new ArrayList<>();
   private final List<Construct> tables = new ArrayList<>();
   private AppGrants grants;
+  private boolean publish = true;
+  private Boolean deleteMissingFiles;
 
   App(String logicalId) {
     super(logicalId);
@@ -70,6 +73,11 @@ public final class App extends Construct {
 
   public App name(String name) {
     this.name = name;
+    return this;
+  }
+
+  public App description(String description) {
+    this.description = description;
     return this;
   }
 
@@ -144,17 +152,42 @@ public final class App extends Construct {
     return out;
   }
 
+  /**
+   * Publish the pushed files, so visitors get them (the default), or only push them, to publish from Autessa later.
+   */
+  public App publish(boolean publish) {
+    this.publish = publish;
+    return this;
+  }
+
+  /**
+   * Whether a deploy deletes the app's files that are no longer in its folder. The platform does unless this is
+   * {@code false}.
+   */
+  public App deleteMissingFiles(boolean delete) {
+    this.deleteMissingFiles = delete;
+    return this;
+  }
+
+  /** Deploy order only: the app is deployed after these. Not a grant; see {@link #grants}. */
   public App agents(Agent... agents) {
     this.agents.addAll(Arrays.asList(agents));
     return this;
   }
 
+  /** Deploy order only: the app is deployed after these. Not a grant; see {@link #grants}. */
   public App tools(Tool... tools) {
     this.tools.addAll(Arrays.asList(tools));
     return this;
   }
 
+  /** Deploy order only: the app is deployed after these. Not a grant; see {@link #grants}. */
   public App tables(Table... tables) {
+    this.tables.addAll(Arrays.asList(tables));
+    return this;
+  }
+
+  public App analyticsTables(AnalyticsTable... tables) {
     this.tables.addAll(Arrays.asList(tables));
     return this;
   }
@@ -182,12 +215,15 @@ public final class App extends Construct {
     ObjectNode n = m.createObjectNode();
     n.put("logicalId", logicalId());
     n.put("name", name != null ? name : logicalId());
+    putIfSet(n, "description", description, m);
     // The source folder; build replaces it with the folder's files (by content hash), like `autessa app push`.
     putIfSet(n, "dir", dir != null ? dir : buildDir, m);
     if (customDomain != null && auth != null && COMPANY_MEMBERS.equals(auth.get("mode"))) {
       throw new IllegalArgumentException(
           "App " + logicalId() + ": a custom domain needs an auth mode other than " + COMPANY_MEMBERS + ".");
     }
+    n.put("publish", publish);
+    putIfSet(n, "deleteMissingFiles", deleteMissingFiles, m);
     putIfSet(n, "entry", entry, m);
     putIfSet(n, "customDomain", customDomain, m);
     putIfSet(n, "auth", auth, m);
@@ -197,11 +233,15 @@ public final class App extends Construct {
     return n;
   }
 
-  /** Settings the deploy API does not apply yet (they are left out of the manifest). */
-  List<String> notDeployed() {
+  /** Deploy order: {@link #agents}, {@link #tools} and {@link #tables}, then what the grants name. */
+  @Override
+  List<String> dependencies() {
     List<String> out = new ArrayList<>();
-    if (!agents.isEmpty() || !tools.isEmpty() || !tables.isEmpty()) {
-      out.add("agents/tools/tables references");
+    for (List<Construct> list : List.of(agents, tools, tables)) {
+      list.forEach(c -> out.add(c.logicalId()));
+    }
+    if (grants != null) {
+      out.addAll(grants.ids());
     }
     return out;
   }

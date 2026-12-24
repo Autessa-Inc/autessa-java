@@ -54,6 +54,11 @@ public final class AuthGate {
   private String passphraseId;
   private Integer freshnessMinutes;
   private Tool verifier;
+
+  /** The {@code APP_RECORD} verifier tool, or {@code null}. */
+  Tool verifier() {
+    return verifier;
+  }
   private String subjectArg;
 
   private AuthGate(List<String> methods) {

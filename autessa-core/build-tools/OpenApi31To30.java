@@ -49,6 +49,7 @@ public final class OpenApi31To30 {
     if (args.length > 2 && new File(args[2]).isFile()) {
       mergeSupplement(root, (ObjectNode) mapper.readTree(new File(args[2])));
     }
+    openStringEnums(root);
     refInlineBodies(root);
     refInlineEnums(root);
     components = root.path("components").path("schemas");
@@ -92,6 +93,29 @@ public final class OpenApi31To30 {
     }
     System.out.println("[openapi] supplement: added " + added + " client-side schemas"
         + (shadowed.isEmpty() ? "" : "; the spec already defines (kept the spec's): " + shadowed));
+  }
+
+  /**
+   * An open enum ({@code anyOf: [{type: string, enum: [...]}, {type: string}]}: the known values, or any other string)
+   * becomes a plain string. The generator would make a one-of wrapper that does not compile, and a closed enum would
+   * fail on a value the spec does not list (the platform's toolType, which leaves managed-app-only types out).
+   */
+  private static void openStringEnums(JsonNode node) {
+    if (node instanceof ObjectNode obj) {
+      if (obj.get("anyOf") instanceof ArrayNode any && any.size() == 2
+          && "string".equals(any.get(0).path("type").asText()) && any.get(0).has("enum")
+          && "string".equals(any.get(1).path("type").asText()) && any.get(1).size() == 1) {
+        obj.remove("anyOf");
+        obj.put("type", "string");
+      }
+      for (Map.Entry<String, JsonNode> f : obj.properties()) {
+        openStringEnums(f.getValue());
+      }
+    } else if (node instanceof ArrayNode arr) {
+      for (JsonNode child : arr) {
+        openStringEnums(child);
+      }
+    }
   }
 
   /**

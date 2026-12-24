@@ -21,7 +21,7 @@
   <parent>
     <groupId>com.autessa</groupId>
     <artifactId>autessa-java-parent</artifactId>
-    <version>0.2.1</version>
+    <version>0.3.0</version>
   </parent>
 
   <artifactId>autessa-spring-boot-starter</artifactId>
@@ -37,9 +37,12 @@
       <groupId>com.autessa</groupId>
       <artifactId>autessa-core</artifactId>
     </dependency>
+    <!-- The application's own Spring Boot (3 or 4) supplies this: the starter never brings a version of its own, which
+         would override an app's patched Boot (CVE-2026-59414 has no 3.5.x fix; 4.0.10 and later fix it). -->
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-autoconfigure</artifactId>
+      <scope>provided</scope>
     </dependency>
     <!-- Each feature's bean is registered when that feature is on the classpath: add the ones you use, or
          com.autessa:autessa-sdk for all of them. -->

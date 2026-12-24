@@ -62,7 +62,8 @@ public final class ManifestBuilder {
   private static final String ALL_TABLES = "TABLE";
   /** What a project can name with {@code {{ref:...}}}. */
   private static final List<String> REFERABLE_KINDS =
-      List.of("tables", "tools", "agents", "managers", "scheduledEvents", "webhooks", "mcpServers", "externalConnectors");
+      List.of("tables", "tools", "agents", "managers", "scheduledEvents", "webhooks", "mcpServers", "externalConnectors",
+          "workQueues");
   private static final Pattern REF_TOKEN = Pattern.compile("\\{\\{\\s*ref:([A-Za-z][A-Za-z0-9_.-]*)\\s*}}");
 
   /** A fixed timestamp for zip entries, so app packages are reproducible. */
@@ -98,8 +99,9 @@ public final class ManifestBuilder {
       ((ObjectNode) manifest.get("metadata")).remove("notDeployed");
     }
 
-    // Tool and type sources (.as files) ship by content hash.
-    for (String[] list : new String[][] {{"/resources/tools", "tool"}, {"/resources/types", "type"}}) {
+    // Tool and type sources (.as files) and content rows (JSON files) ship by content hash.
+    for (String[] list : new String[][] {{"/resources/tools", "tool"}, {"/resources/types", "type"},
+        {"/resources/content", "content"}}) {
       for (JsonNode n : manifest.at(list[0])) {
         ObjectNode r = (ObjectNode) n;
         if (!(r.get("source") instanceof ObjectNode source) || !source.hasNonNull("path")) {
@@ -120,11 +122,17 @@ public final class ManifestBuilder {
         String hash = hash(bytes);
         source.put("path", rel);
         source.put("hash", hash);
+        // A sourceHash from a pulled autessa.yaml is stale once the file is hashed again: source.hash is the one sent.
+        r.remove("sourceHash");
         addFile(fileEntries, contents, rel, hash, bytes);
       }
     }
     for (JsonNode n : manifest.path("apps")) {
       ObjectNode app = (ObjectNode) n;
+      if (!app.has("publish")) {
+        // Pushed and published, like `autessa app push` + `publish`, unless the project says otherwise.
+        app.put("publish", true);
+      }
       if (!app.hasNonNull("dir")) {
         continue;
       }
@@ -310,7 +318,7 @@ public final class ManifestBuilder {
     for (String name : referencesIn(text)) {
       if (!known.contains(name)) {
         problems.add(where + " names {{ref:" + name + "}}, which is not a project table, tool, agent, manager, "
-            + "schedule, webhook, MCP server or app.");
+            + "schedule, webhook, MCP server, work queue or app.");
       }
     }
   }
@@ -346,7 +354,7 @@ public final class ManifestBuilder {
    * default, ...}} becomes the map of name to {@code {description, defaultValue, required}}.
    */
   static void shorthand(ObjectNode manifest) {
-    for (String list : new String[] {"/resources/tools", "/resources/types"}) {
+    for (String list : new String[] {"/resources/tools", "/resources/types", "/resources/content"}) {
       for (JsonNode n : manifest.at(list)) {
         if (n instanceof ObjectNode r && r.path("source").isTextual()) {
           String path = r.get("source").asText();

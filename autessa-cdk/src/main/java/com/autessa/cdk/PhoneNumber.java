@@ -65,6 +65,14 @@ public final class PhoneNumber extends Construct {
     return "phoneNumber";
   }
 
+  @Override
+  List<String> dependencies() {
+    if (agent != null) {
+      return List.of(agent.logicalId());
+    }
+    return externalAgent != null && externalAgent.authSecret != null ? List.of(externalAgent.authSecret.logicalId()) : List.of();
+  }
+
   /** An existing company number, in E.164 ({@code +12065550100}). */
   public PhoneNumber number(String e164) {
     if (e164 == null || !E164.matcher(e164).matches()) {

@@ -25,7 +25,7 @@ Expected output:
 <dependency>
   <groupId>com.autessa</groupId>
   <artifactId>autessa-synth</artifactId>
-  <version>0.2.1</version>
+  <version>0.3.0</version>
 </dependency>
 ```
 

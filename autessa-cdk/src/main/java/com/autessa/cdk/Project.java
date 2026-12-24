@@ -44,6 +44,7 @@ public final class Project {
 
   private final String name;
   private String description;
+  private final List<String> tags = new ArrayList<>();
   private final Map<String, Construct> constructs = new LinkedHashMap<>();
   private final Map<String, Variable> variables = new LinkedHashMap<>();
 
@@ -64,8 +65,19 @@ public final class Project {
     return this;
   }
 
+  /** Free-form tags shown with the project in Autessa. */
+  public Project tags(String... tags) {
+    this.tags.addAll(java.util.Arrays.asList(tags));
+    return this;
+  }
+
   public Table table(String logicalId) {
     return add(new Table(this, logicalId));
+  }
+
+  /** A columnar table for large volumes of events, queried with SQL. */
+  public AnalyticsTable analyticsTable(String logicalId) {
+    return add(new AnalyticsTable(this, logicalId));
   }
 
   public Type type(String logicalId) {
@@ -105,6 +117,36 @@ public final class Project {
     return add(new Agent(logicalId));
   }
 
+  /** One entry point that hands each request to the right one of its agents. */
+  public Manager manager(String logicalId) {
+    return add(new Manager(logicalId));
+  }
+
+  /** An MCP server agents can use. */
+  public McpServer mcpServer(String logicalId) {
+    return add(new McpServer(logicalId));
+  }
+
+  /** Runs a tool, an agent or a manager, or changes rows, when a table's rows change. */
+  public Trigger trigger(String logicalId) {
+    return add(new Trigger(logicalId));
+  }
+
+  /** Runs a tool, an agent or a manager on a schedule. */
+  public ScheduledEvent scheduledEvent(String logicalId) {
+    return add(new ScheduledEvent(logicalId));
+  }
+
+  /** An incoming webhook that runs a tool, an agent or a manager. */
+  public Webhook webhook(String logicalId) {
+    return add(new Webhook(logicalId));
+  }
+
+  /** A connection the company already has, such as a mailbox, for tools to use. A deploy links to it, never makes one. */
+  public ExternalConnector externalConnector(String logicalId) {
+    return add(new ExternalConnector(logicalId));
+  }
+
   public App app(String logicalId) {
     return add(new App(logicalId));
   }
@@ -115,6 +157,63 @@ public final class Project {
 
   public AppKey appKey(String logicalId) {
     return add(new AppKey(logicalId));
+  }
+
+  public WorkQueue workQueue(String logicalId) {
+    return add(new WorkQueue(logicalId));
+  }
+
+  /** A change to existing data that runs once per tenant, after the deploy. */
+  public UpgradeStep upgradeStep(String logicalId) {
+    return add(new UpgradeStep(logicalId));
+  }
+
+  /** Counts of a table's rows, kept current as rows change. */
+  public LiveCount liveCount(String logicalId) {
+    return add(new LiveCount(logicalId));
+  }
+
+  /** Every change to some columns of a table: old and new value, who and when. */
+  public ChangeLog changeLog(String logicalId) {
+    return add(new ChangeLog(logicalId));
+  }
+
+  /** What to do with files that arrive in a bucket the company connects. */
+  public BucketFeed bucketFeed(String logicalId) {
+    return add(new BucketFeed(logicalId));
+  }
+
+  /** A tool that runs again and again, to find and fix stuck work. */
+  public Check check(String logicalId) {
+    return add(new Check(logicalId));
+  }
+
+  /** A table files are uploaded into. */
+  public UploadTable uploadTable(String logicalId) {
+    return add(new UploadTable(logicalId));
+  }
+
+  /**
+   * A named place the project's scripts send notices to (an outbound webhook). The company sets its address in the
+   * tenant; a deploy never sets or reads it.
+   */
+  public NotifyTarget notifyTarget(String logicalId) {
+    return add(new NotifyTarget(logicalId));
+  }
+
+  /** A number the project's scripts count or set, charted per company and project. */
+  public Metric metric(String logicalId) {
+    return add(new Metric(logicalId));
+  }
+
+  /** When one of the project's metrics needs a person. */
+  public Alarm alarm(String logicalId) {
+    return add(new Alarm(logicalId));
+  }
+
+  /** Rows to ship into one of the project's tables. */
+  public Content content(String logicalId) {
+    return add(new Content(logicalId));
   }
 
   public FirewallPolicy firewallPolicy(String logicalId) {
@@ -186,15 +285,33 @@ public final class Project {
     if (description != null) {
       meta.put("description", description);
     }
+    if (!tags.isEmpty()) {
+      tags.forEach(meta.putArray("tags")::add);
+    }
     ObjectNode resources = root.putObject("resources");
     ArrayNode apps = m.createArrayNode();
     ObjectNode permissions = m.createObjectNode();
     ArrayNode firewallPolicies = m.createArrayNode();
+    Map<Table, List<Trigger>> triggers = new LinkedHashMap<>();
     for (Construct c : constructs.values()) {
-      if (c instanceof FirewallPolicy) {
+      if (c instanceof Trigger t) {
+        triggers.computeIfAbsent(t.table(), k -> new ArrayList<>()).add(t);
+      }
+    }
+    for (Construct c : constructs.values()) {
+      if (c instanceof FirewallPolicy || c instanceof Trigger) {
         continue;
       }
       ObjectNode entry = c.toManifest(m);
+      if (c instanceof Table t && triggers.containsKey(t)) {
+        // A table's triggers deploy in its schema; triggerRefs names them.
+        ArrayNode defs = ((ObjectNode) entry.get("schema")).putArray("dbTriggers");
+        ArrayNode refs = entry.putArray("triggerRefs");
+        for (Trigger trigger : triggers.remove(t)) {
+          defs.add(trigger.definition(m));
+          refs.add(trigger.logicalId());
+        }
+      }
       if (c instanceof App) {
         apps.add(entry);
       } else if (c instanceof Role) {
@@ -210,7 +327,15 @@ public final class Project {
         permissions.withArray("apiKeyScopes").add(entry);
       } else {
         resources.withArray(resourceList(c)).add(entry);
+        if (c instanceof Table t && t.isRoleOnly()) {
+          permissions.withArray("roleOnlyTables").add(t.logicalId());
+        }
       }
+    }
+    for (Map.Entry<Table, List<Trigger>> e : triggers.entrySet()) {
+      String id = e.getKey() == null ? "" : e.getKey().logicalId();
+      throw new IllegalArgumentException("Trigger " + e.getValue().get(0).logicalId()
+          + (e.getKey() == null ? " needs a table." : ": its table " + id + " is not in this project."));
     }
     Map<FirewallPolicy, List<Agent>> usedBy = policyUsers();
     for (Map.Entry<FirewallPolicy, List<Agent>> e : usedBy.entrySet()) {
@@ -223,10 +348,14 @@ public final class Project {
         f.set("setting", setting.deepCopy());
       }
     }
+    ObjectNode dependencies = resourceDependencies(m);
     List<String> warnings = deployWarnings();
     if (!warnings.isEmpty()) {
       ArrayNode w = meta.putArray("notDeployed");
       warnings.forEach(w::add);
+    }
+    if (!dependencies.isEmpty()) {
+      root.set("resourceDependencies", dependencies);
     }
     if (!apps.isEmpty()) {
       root.set("apps", apps);
@@ -260,8 +389,34 @@ public final class Project {
     for (Construct c : constructs.values()) {
       if (c instanceof FirewallPolicy fp && !usedBy.containsKey(fp)) {
         out.add("firewall policy " + c.logicalId() + " is not used by any agent, so it is not deployed");
-      } else if (c instanceof App app && !app.notDeployed().isEmpty()) {
-        out.add("app " + c.logicalId() + ": " + String.join(", ", app.notDeployed()) + " not deployed yet");
+      }
+    }
+    return out;
+  }
+
+  /** The kinds the deploy orders by {@code resourceDependencies}; the others it applies itself, in its own order. */
+  private static final List<Class<? extends Construct>> ORDERED = List.of(Table.class, Type.class, Tool.class,
+      Agent.class, Manager.class, ScheduledEvent.class, Webhook.class, McpServer.class, ExternalConnector.class, App.class,
+      PhoneNumber.class, WorkQueue.class, SecretRef.class);
+
+  /**
+   * What each resource needs deployed first ({@code resourceDependencies}), from what it refers to, and a refusal for a
+   * reference to something that isn't in this project.
+   */
+  private ObjectNode resourceDependencies(ObjectMapper m) {
+    ObjectNode out = m.createObjectNode();
+    // An agent's own firewall policy (firewall(Map)) is not a project construct, but it is the agent's.
+    java.util.Set<String> known = new java.util.HashSet<>(constructs.keySet());
+    policyUsers().keySet().forEach(fp -> known.add(fp.logicalId()));
+    for (Construct c : constructs.values()) {
+      List<String> needs = new ArrayList<>(new java.util.LinkedHashSet<>(c.dependencies()));
+      for (String id : needs) {
+        if (!known.contains(id)) {
+          throw new IllegalArgumentException(c + " refers to \"" + id + "\", which is not in the project.");
+        }
+      }
+      if (!needs.isEmpty() && ORDERED.stream().anyMatch(k -> k.isInstance(c))) {
+        needs.forEach(out.withArray(c.logicalId())::add);
       }
     }
     return out;
@@ -284,7 +439,7 @@ public final class Project {
   }
 
   private static String resourceList(Construct c) {
-    if (c instanceof Table) {
+    if (c instanceof Table || c instanceof AnalyticsTable) {
       return "tables";
     }
     if (c instanceof Tool) {
@@ -292,6 +447,21 @@ public final class Project {
     }
     if (c instanceof Agent) {
       return "agents";
+    }
+    if (c instanceof Manager) {
+      return "managers";
+    }
+    if (c instanceof McpServer) {
+      return "mcpServers";
+    }
+    if (c instanceof ScheduledEvent) {
+      return "scheduledEvents";
+    }
+    if (c instanceof Webhook) {
+      return "webhooks";
+    }
+    if (c instanceof ExternalConnector) {
+      return "externalConnectors";
     }
     if (c instanceof Type) {
       return "types";
@@ -304,6 +474,39 @@ public final class Project {
     }
     if (c instanceof AppKey) {
       return "appKeys";
+    }
+    if (c instanceof WorkQueue) {
+      return "workQueues";
+    }
+    if (c instanceof UpgradeStep) {
+      return "upgradeSteps";
+    }
+    if (c instanceof LiveCount) {
+      return "liveCounts";
+    }
+    if (c instanceof ChangeLog) {
+      return "changeLogs";
+    }
+    if (c instanceof BucketFeed) {
+      return "bucketFeeds";
+    }
+    if (c instanceof Check) {
+      return "checks";
+    }
+    if (c instanceof UploadTable) {
+      return "uploadTables";
+    }
+    if (c instanceof Content) {
+      return "content";
+    }
+    if (c instanceof NotifyTarget) {
+      return "notifyTargets";
+    }
+    if (c instanceof Metric) {
+      return "metrics";
+    }
+    if (c instanceof Alarm) {
+      return "alarms";
     }
     throw new IllegalStateException("Unknown construct " + c);
   }

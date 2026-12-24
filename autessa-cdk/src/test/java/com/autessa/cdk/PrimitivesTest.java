@@ -51,6 +51,107 @@ class PrimitivesTest {
     return m;
   }
 
+  private static Table prompts(Project p) {
+    return p.table("prompts").column("prompt_key", ColumnType.SHORT_TEXT).column("body", ColumnType.LONG_TEXT);
+  }
+
+  @Test
+  void workQueueIsAResourceAToolCanName() {
+    Project p = Project.create("library");
+    WorkQueue q = p.workQueue("reads").maxConcurrency(5).stages("read", "check");
+    p.tool("send").property("toolConfig",
+        java.util.Map.of("toolType", "API_CALL", "config", java.util.Map.of("queueId", q.idRef())));
+    JsonNode n = manifest(p).at("/resources/workQueues/0");
+    assertEquals("reads", n.path("name").asText());
+    assertEquals(5, n.path("maxConcurrency").asInt());
+    assertEquals("check", n.at("/stages/1").asText());
+    assertThrows(IllegalArgumentException.class, () -> p.workQueue("zero").maxConcurrency(0));
+  }
+
+  @Test
+  void largeTablesAndBackgroundWork() {
+    Project p = Project.create("library");
+    Table files = p.table("files").column("batch", ColumnType.SHORT_TEXT).column("status", ColumnType.SHORT_TEXT);
+    Tool take = p.tool("take").property("toolConfig", java.util.Map.of("toolType", "API_CALL", "config", java.util.Map.of()));
+    WorkQueue queue = p.workQueue("intake").workers(WorkQueue.Workers.INTAKE);
+    p.liveCount("counts").table(files).columns("batch").only("status");
+    p.changeLog("history").table(files).columns("status");
+    p.bucketFeed("buckets").queue(queue).tool(take).connectionTools(take).checkEveryMinutes(10);
+    p.check("stuck").queue(queue).tool(take).everySeconds(20);
+    p.uploadTable("incoming").table(files).handOver(queue, take).uploadKeysOnly();
+    JsonNode r = manifest(p).at("/resources");
+    assertEquals("INTAKE", r.at("/workQueues/0/workers").asText());
+    assertEquals("[{\"logicalId\":\"counts\",\"table\":\"files\",\"columns\":[\"batch\",{\"column\":\"status\",\"only\":[]}]}]", r.at("/liveCounts").toString());
+    assertEquals("[{\"logicalId\":\"history\",\"table\":\"files\",\"columns\":[\"status\"]}]", r.at("/changeLogs").toString());
+    assertEquals("take", r.at("/bucketFeeds/0/connectionTools/0").asText());
+    assertEquals(20, r.at("/checks/0/everySeconds").asInt());
+    assertEquals("intake", r.at("/uploadTables/0/queue").asText());
+    assertEquals(true, r.at("/uploadTables/0/uploadKeysOnly").asBoolean());
+    assertThrows(IllegalArgumentException.class, () -> p.check("fast").everySeconds(5));
+    Project none = Project.create("none");
+    none.uploadTable("nothing").table(none.table("t").column("a", ColumnType.SHORT_TEXT));
+    assertThrows(IllegalArgumentException.class, none::toManifest);
+  }
+
+  @Test
+  void aRoleForThePeopleInATable() {
+    Project p = Project.create("team");
+    Table team = p.table("team").column("email", ColumnType.SHORT_TEXT).column("role", ColumnType.SHORT_TEXT);
+    p.role("reviewer").members(team, "email").memberWhere("role", "reviewer");
+    assertEquals(1, ManifestValidator.problems(p.toManifest()).size());
+    team.roleOnly();
+    JsonNode m = p.toManifest();
+    assertEquals(0, ManifestValidator.problems(m).size());
+    assertEquals("team", m.at("/permissions/roleOnlyTables/0").asText());
+    assertEquals("{\"table\":\"team\",\"emailColumn\":\"email\",\"where\":[{\"column\":\"role\",\"equals\":\"reviewer\"}]}",
+        m.at("/permissions/roles/0/members").toString());
+  }
+
+  @Test
+  void upgradeStepsKeepTheirOrder() {
+    Project p = Project.create("library");
+    Tool fill = p.tool("fill").property("toolConfig", java.util.Map.of("toolType", "API_CALL", "config", java.util.Map.of()));
+    p.workQueue("reads").pauseForUpgrades();
+    p.upgradeStep("z-fill-first").tool(fill);
+    p.upgradeStep("a-index-next").tool(fill).background().newTenants();
+    JsonNode r = manifest(p).at("/resources");
+    assertEquals(true, r.at("/workQueues/0/pauseForUpgrades").asBoolean());
+    assertEquals("z-fill-first", r.at("/upgradeSteps/0/logicalId").asText());
+    assertEquals("fill", r.at("/upgradeSteps/0/tool").asText());
+    assertEquals(true, r.at("/upgradeSteps/0/background").isMissingNode());
+    assertEquals(true, r.at("/upgradeSteps/1/background").asBoolean());
+    Project none = Project.create("none");
+    none.upgradeStep("u");
+    assertThrows(IllegalArgumentException.class, none::toManifest);
+  }
+
+  @Test
+  void contentShipsItsFileByHash() throws IOException {
+    Files.writeString(dir.resolve("prompts.json"), "[{\"prompt_key\":\"a\",\"body\":\"Read {{page}}\"}]");
+    Project p = Project.create("library");
+    p.content("library-rows").table(prompts(p)).key("prompt_key").source("prompts.json")
+        .column("body", ContentPolicy.UPDATE_UNLESS_EDITED);
+    JsonNode m = manifest(p);
+    JsonNode n = m.at("/resources/content/0");
+    assertEquals("prompts", n.path("table").asText());
+    assertEquals("UPDATE_UNLESS_EDITED", n.at("/columns/body").asText());
+    assertEquals(m.at("/files/0/hash").asText(), n.at("/source/hash").asText());
+  }
+
+  @Test
+  void contentTakesRowsAndRefusesWhatADeployWould() {
+    Project p = Project.create("library");
+    Table t = prompts(p);
+    p.content("inline").table(t).key("prompt_key").policy(ContentPolicy.ADD).row(java.util.Map.of("prompt_key", "a"));
+    assertEquals("a", manifest(p).at("/resources/content/0/rows/0/prompt_key").asText());
+    Project none = Project.create("none");
+    none.content("c").table(prompts(none)).key("prompt_key");
+    assertThrows(IllegalArgumentException.class, none::toManifest);
+    Project keyed = Project.create("keyed");
+    keyed.content("c").table(prompts(keyed)).key("prompt_key").source("x.json").column("prompt_key", ContentPolicy.ADD);
+    assertThrows(IllegalArgumentException.class, keyed::toManifest);
+  }
+
   @Test
   void appKeyGoesInResourcesWithNoValue() {
     Project p = Project.create("keys");

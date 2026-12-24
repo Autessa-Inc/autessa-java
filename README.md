@@ -29,7 +29,7 @@ The official Java SDK for Autessa, the enterprise platform for building, securin
     <dependency>
       <groupId>com.autessa</groupId>
       <artifactId>autessa-bom</artifactId>
-      <version>0.2.1</version>
+      <version>0.3.0</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>
@@ -43,7 +43,7 @@ The official Java SDK for Autessa, the enterprise platform for building, securin
 </dependencies>
 ```
 
-For every feature in one dependency, use `autessa-sdk` instead of `autessa-firewall`. Gradle: `implementation(platform("com.autessa:autessa-bom:0.2.1"))`, then `implementation("com.autessa:autessa-firewall")` or `implementation("com.autessa:autessa-sdk")`.
+For every feature in one dependency, use `autessa-sdk` instead of `autessa-firewall`. Gradle: `implementation(platform("com.autessa:autessa-bom:0.3.0"))`, then `implementation("com.autessa:autessa-firewall")` or `implementation("com.autessa:autessa-sdk")`.
 
 **2. Set your key.** A developer key from [Get a free API key](https://builder.autessa.com/get-api-key) works for the firewall. See [Keys](#keys) for the others.
 
@@ -181,7 +181,7 @@ Which key each library takes:
 | `autessa-phone` | A developer key made by a company admin, or an API key with "Phone numbers" |
 | `autessa-bank` | A poweruser key, or an Autessa app's credential. It reaches only the bank connections you or the app may use |
 | `autessa-cards` | An API key with "Pay with Agent Cards", and a card bound to that key in Agent Cards |
-| `autessa-cdk` (`diff`, `deploy`, `rollback`, `deployments`, `pull`) | A deploy key: "Preview changes" for `diff`, "Deploy" for `deploy` |
+| `autessa-cdk` (`diff`, `deploy`, `rollback`, `remove`, `deployments`, `pull`) | A deploy key: "Preview changes" for `diff`, "Deploy" for `deploy` and `remove` |
 | `autessa-cdk` (`chat` on Autessa's models) | `AUTESSA_API_KEY`: a developer key made by a company admin (the free key, if you signed up yourself) or an API key with "Run agents locally". Without it, the stage's deploy key, then `AUTESSA_DEPLOY_KEY`, when that key has "Run agents locally" |
 | `autessa-cdk` (`chat` with a stage) | The stage's deploy key, with "Chat with agents from your machine" |
 | `autessa-cdk` (`publish`) | The stage's deploy key, with "Publish to Marketplace" |
@@ -1466,7 +1466,7 @@ More in the [autessa-core README](autessa-core/README.md).
 
 #### What it is
 
-`com.autessa:autessa-bom` is a BOM (bill of materials): a Maven `pom` that pins every Autessa artifact to one version, so you import it once and add the libraries without versions. It covers `autessa-core`, every feature library, `autessa-sdk`, `autessa-cdk`, `autessa-cdk-maven-plugin` and `autessa-spring-boot-starter`. The Gradle plugin is not in the BOM: apply it with `id("com.autessa.cdk") version "0.2.1"` from the Gradle Plugin Portal. `com.autessa:autessa-sdk` is one dependency that brings in `autessa-core` and all ten feature libraries.
+`com.autessa:autessa-bom` is a BOM (bill of materials): a Maven `pom` that pins every Autessa artifact to one version, so you import it once and add the libraries without versions. It covers `autessa-core`, every feature library, `autessa-sdk`, `autessa-cdk`, `autessa-cdk-maven-plugin` and `autessa-spring-boot-starter`. The Gradle plugin is not in the BOM: apply it with `id("com.autessa.cdk") version "0.3.0"` from the Gradle Plugin Portal. `com.autessa:autessa-sdk` is one dependency that brings in `autessa-core` and all ten feature libraries.
 
 #### What you build with it
 
@@ -1485,7 +1485,7 @@ More in the [autessa-core README](autessa-core/README.md).
 | Build tool | Import the BOM | Add a library |
 |---|---|---|
 | Maven | `<dependency>` with `autessa-bom`, `<type>pom</type>`, `<scope>import</scope>` in `<dependencyManagement>` (see [Quickstart](#quickstart)) | `<artifactId>autessa-firewall</artifactId>` with no version |
-| Gradle | `implementation(platform("com.autessa:autessa-bom:0.2.1"))` | `implementation("com.autessa:autessa-firewall")` |
+| Gradle | `implementation(platform("com.autessa:autessa-bom:0.3.0"))` | `implementation("com.autessa:autessa-firewall")` |
 
 #### What you get back
 
@@ -1508,7 +1508,7 @@ With `autessa-sdk`, each feature still needs its own kind of key (see [Keys](#ke
     <dependency>
       <groupId>com.autessa</groupId>
       <artifactId>autessa-bom</artifactId>
-      <version>0.2.1</version>
+      <version>0.3.0</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>
@@ -1824,7 +1824,7 @@ Without it, every environment is built by hand in the Autessa web app: click the
 Start a new project from the agent template (it writes a Maven project; Gradle: `gradle autessaInit -Pautessa.template=agent -Pautessa.name=order-helper` writes a Gradle one):
 
 ```bash
-mvn com.autessa:autessa-cdk-maven-plugin:0.2.1:init -Dautessa.template=agent -Dautessa.name=order-helper
+mvn com.autessa:autessa-cdk-maven-plugin:0.3.0:init -Dautessa.template=agent -Dautessa.name=order-helper
 ```
 
 Or add the CDK to an existing build. Maven:
@@ -1834,7 +1834,7 @@ Or add the CDK to an existing build. Maven:
   <dependency>
     <groupId>com.autessa</groupId>
     <artifactId>autessa-cdk</artifactId>
-    <version>0.2.1</version>
+    <version>0.3.0</version>
   </dependency>
 </dependencies>
 <build>
@@ -1842,7 +1842,7 @@ Or add the CDK to an existing build. Maven:
     <plugin>
       <groupId>com.autessa</groupId>
       <artifactId>autessa-cdk-maven-plugin</artifactId>
-      <version>0.2.1</version>
+      <version>0.3.0</version>
     </plugin>
   </plugins>
 </build>
@@ -1853,11 +1853,11 @@ Gradle (`build.gradle.kts`):
 ```kotlin
 plugins {
     java
-    id("com.autessa.cdk") version "0.2.1"
+    id("com.autessa.cdk") version "0.3.0"
 }
 
 dependencies {
-    implementation("com.autessa:autessa-cdk:0.2.1")
+    implementation("com.autessa:autessa-cdk:0.3.0")
 }
 
 autessa {
@@ -1885,7 +1885,7 @@ autessa.dev.yaml                        sample data and sign-ins for `dev`
 
 The project is a class that implements `AutessaProject` (one method, `Project define()`), listed in the `META-INF/services` file, or named with `-Dautessa.projectClass` / `projectClass.set(...)`. Instead of Java, you can describe the project in `autessa.yaml` (the Manifest v2 shape, the same JSON the deploy API takes); `pull` writes one for you.
 
-`build` writes **Manifest v2** to `.autessa/manifest.json` and the content-hashed files (tool sources and app bundles) to `.autessa/files/`, and checks the manifest against the Manifest v2 schema. Tables, tools and agents go under `resources`, apps in a top-level `apps` list, roles, grants, row-level security and API key scopes under `permissions`, and each agent's firewall policy in `firewallPolicies`. The output is the same for the same inputs, so a diff shows only real changes. A manifest over 4 MB is uploaded as a file and sent by its hash.
+`build` writes **Manifest v2** to `.autessa/manifest.json` and the content-hashed files (tool sources and app bundles) to `.autessa/files/`, and checks the manifest against the Manifest v2 schema. Tables, tools and agents go under `resources`, apps in a top-level `apps` list, roles, grants, row-level security and API key scopes under `permissions`, and each agent's firewall policy in `firewallPolicies`. What each resource refers to goes in `resourceDependencies`, which orders the deploy. The output is the same for the same inputs, so a diff shows only real changes. A manifest over 4 MB is uploaded as a file and sent by its hash.
 
 ### What it manages
 
@@ -1893,23 +1893,41 @@ Every construct (one declared resource) is created from the `Project` with a **l
 
 | Construct | What it is | Java |
 |---|---|---|
-| `Table` | An AutessaDB table | `p.table("tickets").column("body", ColumnType.LONG_TEXT, c -> c.sensitive()).select("status", "OPEN", "CLOSED").vectorize("body").knowledgeBase(true).index(true, "externalId")`. Column options: `nullable`, `defaultValue`, `indexed`, `masked`, `sensitive`, `options`. Types: `SHORT_TEXT`, `LONG_TEXT`, `ULTRA_LONG_TEXT`, `FILE`, `AUDIO`, `IMAGE`, `VIDEO`, `INTEGER`, `FLOAT`, `BOOLEAN`, `SINGLE_SELECT`, `MULTI_SELECT`, `DATETIME` |
-| Row-level security | Which rows each role may read, write or delete | `tickets.rowLevelSecurity("own-rows", List.of(Table.Operation.READ), Map.of("column", "ownerEmail", "equals", "{{user.email}}"), staffRole)` |
+| `AnalyticsTable` | An analytics table, for large volumes of events queried with SQL | `p.analyticsTable("web-events").column("seen_at", AnalyticsType.TIMESTAMPTZ, c -> c.nullable(false)).column("client", AnalyticsType.STRUCT, c -> c.field("ip", AnalyticsType.IP)).partitionBy("seen_at", AnalyticsTable.Transform.DAY).sortBy("seen_at", AnalyticsTable.Direction.DESC)`. Column options: `nullable`, `masked`, `comment`, `pii`, `unit`, `synonyms`, `sourceName` |
+| `Table` | An AutessaDB table | `p.table("tickets").column("body", ColumnType.LONG_TEXT, c -> c.sensitive()).select("status", "OPEN", "CLOSED").vectorize("body").knowledgeBase(true).index(true, "externalId")`, `.tags(...)`, `.appendOnly()`. Column options: `nullable`, `defaultValue`, `indexed`, `masked`, `sensitive`, `options`, `comment`, `references`. Types: `SHORT_TEXT`, `LONG_TEXT`, `ULTRA_LONG_TEXT`, `FILE`, `AUDIO`, `IMAGE`, `VIDEO`, `INTEGER`, `FLOAT`, `BOOLEAN`, `SINGLE_SELECT`, `MULTI_SELECT`, `DATETIME` |
+| Row-level security | Which rows each role may read, write or delete | `tickets.rowLevelSecurity("own-rows", List.of(Table.Operation.READ), Map.of("column", "ownerEmail", "equals", "{{user.email}}"), staffRole)`; column rules and a write check of its own with `r -> r.hide("salary").mask("ssn", Table.MaskStrategy.LAST_FOUR).readOnly("status").writePredicate(Map.of(...))` |
+| `Trigger` | Runs a tool, agent or manager, or changes rows, when a table's rows change | `p.trigger("on-new").table(tickets).on("ROW_INSERTED").runTool(triage)`; also `.runAgent`, `.runManager`, `.updateDb(Map)`, `.condition(Map)`, `.enabled(false)` |
 | `Type` | A shared AutessaScript type, kept in the company's script library | `p.type("Order").source("types/order.as")`, or `.script("...")` inline |
-| `Tool` | An AutessaScript tool from a `.as` file | `p.tool("triage").source("tools/triage.as").description("...").inputSchema("{...}")`, `.outputSchema(...)`, `.authGate(...)`, `.property(key, value)`. Each `inputSchema` property also deploys as one of the tool's arguments, which is what an agent calls it with |
+| `Tool` | An AutessaScript tool from a `.as` file | `p.tool("triage").source("tools/triage.as").description("...").inputSchema("{...}")`, `.outputSchema(...)`, `.authGate(...)`, `.connectors(inbox)`, `.secrets(token)`, `.property(key, value)`. Each `inputSchema` property also deploys as one of the tool's arguments, which is what an agent calls it with |
 | Saved payment tools | Four small tools: save a payment method link, list, revoke, charge a saved method | `p.saveMethodLinkTool(id)`, `p.listMethodsTool(id)`, `p.revokeMethodTool(id)`, `p.chargeSavedMethodTool(id)`, with `.input(setting)` (an optional argument) and `.fixed(setting, value)` (a value callers can't change) |
 | `Agent` | An AI agent | `p.agent("support").instructions("...").model("small").tools(triage).knowledge(tickets).firewall(policy)`; also `.greeting`, `.voice`, `.memory`, `.maxIterations`, and `.agent(Map)` or `.property(key, value)` for any other setting (they win over the shorthand). `model` is `small`, `large` or a model catalog slug. `.firewall(Map.of("mode", "ENFORCE"))` gives the agent a policy of its own, named `<id>-firewall` |
-| `App` | A React app, hosted and published by Autessa | `p.app("portal").dir("apps/portal").buildDir("apps/portal/dist").entry("index.html").customDomain("orders.example.com").auth(Map.of("mode", "CUSTOM_AUTH", "publicSlug", "orders")).grants(g -> g.tools(lookup).agents(agent).table(orders, "READ"))`. `auth` mode is `COMPANY_MEMBERS`, `PUBLIC`, `CUSTOM_AUTH` or `TOKEN` |
+| `Manager` | One entry point that hands each request to one of its agents | `p.manager("desk").instructions("...").agents(billing, support)`, `.property(key, value)` |
+| `McpServer` | An MCP server agents can use | `p.mcpServer("docs").url("https://...").authType(McpServer.AuthType.BEARER_TOKEN).authSecret(token)`, then `agent.mcpServer(docs)` |
+| `ScheduledEvent` | Runs a tool, agent or manager on a schedule | `p.scheduledEvent("nightly").target(cleanup).cron("0 2 * * *").timeZone("UTC")` |
+| `Webhook` | An incoming webhook that runs a tool, agent or manager, or adds a row | `p.webhook("inbound").target(agent)` |
+| `ExternalConnector` | One of the company's own connections (a mailbox, a CRM...), for tools to use. A deploy links to it and never makes one | `p.externalConnector("inbox").connectorType("GMAIL").connectorName("Support inbox")` |
+| `App` | A React app, hosted and published by Autessa | `p.app("portal").dir("apps/portal").buildDir("apps/portal/dist").entry("index.html").customDomain("orders.example.com").auth(Map.of("mode", "CUSTOM_AUTH", "publicSlug", "orders")).grants(g -> g.tools(lookup).agents(agent).table(orders, "READ"))`. `auth` mode is `COMPANY_MEMBERS`, `PUBLIC`, `CUSTOM_AUTH` or `TOKEN`. `.publish(false)` only pushes the files; `.deleteMissingFiles(false)` keeps files no longer in the folder |
 | `PhoneNumber` | A company phone number and where its calls go | `p.phoneNumber("main").areaCode("206").routeTo(agent).greeting("...")`, an existing number with `.number("+12065550100")`, or your own agent: `.routeToExternalAgent(PhoneNumber.externalAgent("wss://...", "TEXT").authSecret(secret).firewall(true).redactAfterCall(true))` |
 | `FirewallPolicy` | Named firewall settings shared between agents | `p.firewallPolicy("strict").set("mode", "ENFORCE")`, or `.policy(Map)` |
-| `Role` | Which table rows people see. Not a company role, so it can't be a grant's principal | `p.role("staff").name("Support staff").permissions("TICKETS_READ")`: `<table>_READ`, `<table>_WRITE`, or `TABLE_READ` for every table |
-| `Grant` | Access to a resource | `p.grant("devs-use").companyRole("Developer").on(agent).level(Grant.Level.USE)`; also `.group("name")` and `.member(emailVariable)` (a `Variable` holding the email, so real addresses stay out of code). Levels: `VIEW`, `USE`, `EDIT`, `ADMIN`. `.role(Role)` always throws: a `Role` only controls rows |
+| `Role` | Which table rows people see. Not a company role, so it can't be a grant's principal | `p.role("staff").name("Support staff").permissions("TICKETS_READ")`: `<table>_READ`, `<table>_WRITE`, or `TABLE_READ` for every table. `.description(...)`, and who holds it: `.assignCompanyRole(name)`, `.assignGroup(name)`, `.assignMember(emailVariable)`, `.assignCompany()` |
+| `Grant` | Access to a resource | `p.grant("devs-use").companyRole("Developer").on(agent).level(Grant.Level.USE)`; also `.group("name")`, `.company()` and `.member(emailVariable)` (a `Variable` holding the email, so real addresses stay out of code). Levels: `VIEW`, `USE`, `EDIT`, `ADMIN`. `.role(Role)` always throws: a `Role` only controls rows |
 | `ApiKeyScope` | Which resources an existing API key can reach | `p.apiKeyScope("website").allow(agent, "USE")` |
 | `AppKey` | A scoped key a deploy makes and seals in a Secret; nobody sees the value | `p.appKey("site-key").secretName("portal-site-key").allowedHost("api.autessa.com").boundTool(tool).scope(table, "READ").rateLimitPerMinute(600)`, `.rotation(...)` (change it to make a new key) |
+| `WorkQueue` | A queue for work that runs in the background; name it with `queue.idRef()` | `p.workQueue("reads").maxConcurrency(5).stages("read", "check")`. `maxConcurrency` is a starting value: the tenant's own value stays. `runtime` can't change later. `.pauseForUpgrades()` holds it during a deploy and its upgrade steps. It refuses new work while a required update is pending (HTTP 409, `APP_UPDATE_REQUIRED`) unless `.refuseWhileUpdateRequired(false)`; `.staleAfterUpgrade()` completes items queued before a deploy that changed their agent or tool without running them |
+| `UpgradeStep` | A change to a tenant's existing data that runs once, after the deploy. Steps run in the order you declare them | `p.upgradeStep("fill-status").tool(fillStatus)`. The tool is called a page at a time with `stepId` and `cursor`, and returns `{done: true}` or the next `cursor`. `.background()` (queues don't wait for it), `.newTenants()` (run on a first deploy too), `.required()` (the project's queues take no new work until it is done) |
+| `LiveCount` | Counts of a table's rows, kept current as rows change. Aggregate calls that count by these columns answer from it | `p.liveCount("by-status").table(files).columns("batch", "status")`; `.only(column, values)` for a column with many values. At most 10 per table |
+| `ChangeLog` | Keeps every change to some columns of a table: old and new value, who and when. Entries can't be edited or deleted | `p.changeLog("history").table(files).columns("status")`. One per table |
+| `BucketFeed` | What to do with files that arrive in a bucket the company connects | `p.bucketFeed("buckets").queue(intake).tool(takeIn).connectionTools(manageBuckets)`. `.checkEveryMinutes(n)`, `.fullCheckEveryHours(n)` |
+| `Check` | A tool that runs again and again to find and fix stuck work, never two runs at once | `p.check("stuck").queue(checks).tool(findStuck).everySeconds(20)` |
+| `UploadTable` | A table files are uploaded into | `p.uploadTable("incoming").table(files).handOver(intake, takeIn)`: an upload's rows reach the tool in the same transaction. `.uploadKeysOnly()`, `.ownEvents()`, `.uploadKeys(staff, keysRole)`: the company's upload keys for this table, made from the project's apps by people with `staff`, acting under `keysRole` (only `<table>_WRITE` on this table, held by nobody) |
+| `NotifyTarget` | A named place the project's scripts send signed notices to (an outbound webhook). The company sets its address in the tenant | `p.notifyTarget("order-events").description("...").senderTools(ship).adminTools(settings)`. Receivers check notices with `Webhooks.verify` |
+| `Metric` | A number the project's scripts send with `metrics.count` or `metrics.gauge`, charted per company and project | `p.metric("finished").name("RecordsFinished").dimensions("Lane")`, `.gauge()`, `.unit(Metric.Unit.SECONDS)`. At most 50, 3 dimensions each |
+| `Alarm` | When a project metric needs a person; its state shows on the Deployments page | `p.alarm("stalled").metric(finished).dimension("Lane", "long").comparison(Alarm.Comparison.LT).threshold(1).periods(3).periodSeconds(600)`. At most 50 |
+| `Content` | Rows you ship into one of your tables, such as prompts or rules the tenant may edit | `p.content("library").table(prompts).key("prompt_key").source("prompts.json")`, `policy(...)` and `column("body", ContentPolicy.UPDATE_UNLESS_EDITED)`. The default policy is `OFFER`. A deploy never deletes a row or brings back a deleted one |
 | `SecretRef` | An existing Autessa Secret, by name only | `p.secret("crm-token", "CRM_API_TOKEN")`; use `secret.ref()` (`{{secret:crm-token}}`) in fields. Deploy checks it exists; it never creates one or reads a value |
 | `Variable` | A value that differs per stage | `p.variable("model").defaultValue("small")`, `.required()`, `.sensitive()`; `model.ref()` is `{{model}}`, usable in any string |
 
-The Java builder has no methods for managers, schedules, webhooks or MCP servers; they are part of the Manifest v2 shape, so a project written as `autessa.yaml` (or exported with `pull`) can hold them, and `{{ref:...}}` can name them.
+Managers, schedules, webhooks, MCP servers and work queues can be named with `{{ref:...}}` in scripts and app files, like tables, tools and agents.
 
 Three more pieces of the platform the CDK covers:
 
@@ -1984,7 +2002,7 @@ Deploy keys look like `autessa_deploy:<keyId>:<secret>` and are sent as they are
 | publish | `autessa-cdk:publish` | `autessaPublish` | Publishes what the stage has deployed to the Marketplace, as the listing in `autessa.listing.yaml`: created the first time, then a new version each time. One stage, not a fanout group | `stage`, `listingVersion=1.2.0` (default 1.0.0, then the next patch), `changelog`, `release=draft` (default), `company` or `review`, `notes` (for the reviewers) |
 | pull | `autessa-cdk:pull` | `autessaPull` | Exports a tenant into `autessa.yaml` (or `autessa.pulled.yaml` when one exists) plus tool sources and app files | `stage`, `resources=a,b` (logical ids or kinds; what they depend on comes too), `force` |
 
-Maven options are `-Dautessa.<option>`, Gradle options `-Pautessa.<option>`. Every goal and task also takes `stage` (required except for `build`, `test`, `dev`, `chat` and `init`), `projectClass`, `stagesFile` (default `autessa.stages.yaml`), `baseUrl` (default `AUTESSA_BASE_URL`, else `https://api.autessa.com`), and in Maven `projectDir` and `skip`. You can also set them in the Maven plugin's `<configuration>` or the Gradle `autessa { }` block. Before the plugin is declared in your `pom.xml`, use the full coordinates: `mvn com.autessa:autessa-cdk-maven-plugin:0.2.1:<goal>`.
+Maven options are `-Dautessa.<option>`, Gradle options `-Pautessa.<option>`. Every goal and task also takes `stage` (required except for `build`, `test`, `dev`, `chat` and `init`), `projectClass`, `stagesFile` (default `autessa.stages.yaml`), `baseUrl` (default `AUTESSA_BASE_URL`, else `https://api.autessa.com`), and in Maven `projectDir` and `skip`. You can also set them in the Maven plugin's `<configuration>` or the Gradle `autessa { }` block. Before the plugin is declared in your `pom.xml`, use the full coordinates: `mvn com.autessa:autessa-cdk-maven-plugin:0.3.0:<goal>`.
 
 Each deploy and rollback is recorded on the tenant's Deployments page with its source: `GITHUB_ACTION` in a GitHub Actions run (with the repo, ref, commit, actor and run link), else `CLI`. A program can say `API` with `AutessaCommands.builder().source(DeploySource.API)`.
 
@@ -2056,7 +2074,7 @@ try (Harness h = Harness.of(commands.harnessInput(null))) {
 ### Agents in code and chat
 
 ```bash
-mvn com.autessa:autessa-cdk-maven-plugin:0.2.1:init -Dautessa.template=agent -Dautessa.name=order-helper
+mvn com.autessa:autessa-cdk-maven-plugin:0.3.0:init -Dautessa.template=agent -Dautessa.name=order-helper
 cd order-helper
 mvn autessa-cdk:test                                  # offline: the model is stubbed
 mvn autessa-cdk:chat -Dautessa.agent=OrderHelper      # Autessa answers as it would the deployed agent; tools run here
@@ -2128,7 +2146,7 @@ cmd.deploy("prod", false, true, false, true);   // ... allowWiden = false, allow
 cmd.rollback("prod", null);                     // to the last good deployment
 ```
 
-Lower level: `ManifestBuilder` (`new ManifestBuilder(dir).build(project)`), `ManifestValidator`, `Variables.resolve(...)`, `ProjectLoader`; `DeployClient`, the deploy endpoints (`preview`, `apply`, `rollback`, `deployments`, `export`, `missingFiles`, `uploadFiles`, `schema`); and `DiffPrinter`, which formats a preview.
+Lower level: `ManifestBuilder` (`new ManifestBuilder(dir).build(project)`), `ManifestValidator`, `Variables.resolve(...)`, `ProjectLoader`; `DeployClient`, the deploy endpoints (`preview`, `apply`, `rollback`, `removePreview`, `remove`, `deployments`, `export`, `missingFiles`, `uploadFiles`, `schema`); and `DiffPrinter`, which formats a preview.
 
 ### A complete example
 
@@ -2239,6 +2257,7 @@ These work the same way in every Autessa library (Java, Python and TypeScript). 
 |---|---|
 | **Key** | Read from `AUTESSA_API_KEY` (or `.apiKey(...)`, or `autessa.api-key` in Spring Boot). Sent in the `Authorization` header with no `Bearer` prefix. Redirects are never followed, so the key only goes to the base URL |
 | **Base URL** | `https://api.autessa.com`, or `AUTESSA_BASE_URL`, or `.baseUrl(...)` |
+| **Extra headers** | When something between your code and Autessa (a proxy or a gateway) needs a header of its own, set `AUTESSA_EXTRA_HEADERS` to a JSON object, like `{"X-Example": "value"}`, or call `.headers(Map.of("X-Example", "value"))`. They go with every request to the API, also from the CDK's Maven goals, Gradle tasks and local agent runs, and not with uploads to storage links. For the same header, the builder wins. They can't set `Authorization`, `Content-Type`, `Idempotency-Key` or connection headers such as `Host`: a malformed or refused header throws an `AutessaException` with code `INVALID_HEADERS`, which names the header and never its value |
 | **Timeout** | 30 seconds per request (`.timeout(...)`). Long work is a job you wait for with a `waitFor...` (or `await`) method |
 | **Retries** | 429, 502, 503, 504 and network errors are retried, up to 5 attempts in total, with exponential backoff (0.5 s doubling, capped at 8 s) plus jitter. A `Retry-After` header wins. 400, 401, 402, 403, 404, 409, 422 and 500 are not retried. `.maxAttempts(1)` turns retries off |
 | **Idempotency** | Every POST carries an `Idempotency-Key` (a random UUID) that stays the same across retries, so a retried action runs once. Set your own with `RequestOptions.builder().idempotencyKey("...")` to make a POST safe to repeat across processes |
@@ -2375,7 +2394,7 @@ Every Autessa SDK and integration connects to the Autessa platform with an Autes
 | Python | `pip install autessa-cdk` | `autessa-cdk diff --stage dev`, then `autessa-cdk deploy --stage dev` |
 | TypeScript | `npm install @autessa/cdk` | `npx autessa-cdk diff --stage dev`, then `npx autessa-cdk deploy --stage dev` |
 | Java (Maven) | `com.autessa:autessa-cdk` and the plugin `com.autessa:autessa-cdk-maven-plugin` | `mvn autessa-cdk:diff -Dautessa.stage=dev`, then `mvn autessa-cdk:deploy -Dautessa.stage=dev` |
-| Java (Gradle) | `id("com.autessa.cdk") version "0.2.1"` and `com.autessa:autessa-cdk` | `gradle autessaDiff -Pautessa.stage=dev`, then `gradle autessaDeploy -Pautessa.stage=dev` |
+| Java (Gradle) | `id("com.autessa.cdk") version "0.3.0"` and `com.autessa:autessa-cdk` | `gradle autessaDiff -Pautessa.stage=dev`, then `gradle autessaDeploy -Pautessa.stage=dev` |
 
 Docs per language: [Python](https://github.com/Autessa-Inc/autessa-python/tree/main/packages/autessa-cdk), [TypeScript](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/cdk), [Java](https://github.com/Autessa-Inc/autessa-java/tree/main/autessa-cdk). A complete project to start from: [autessa-cdk-sample](https://github.com/Autessa-Inc/autessa-cdk-sample). In CI: [autessa-deploy-action](https://github.com/Autessa-Inc/autessa-deploy-action) for TypeScript and Java projects; for Python, run `autessa-cdk diff --stage dev`, then `autessa-cdk deploy --stage dev --yes` in your workflow (`--yes` because CI has no terminal to confirm the deploy in).
 

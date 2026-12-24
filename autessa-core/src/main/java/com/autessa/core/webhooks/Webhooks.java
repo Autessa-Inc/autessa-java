@@ -43,12 +43,17 @@ import javax.crypto.spec.SecretKeySpec;
  * }</pre>
  *
  * <p>Always pass the raw body bytes exactly as received, before any JSON parsing.
+ *
+ * <p>The same check serves a project's notify targets (notices its scripts send with {@code notify.send}). Those are
+ * delivered at least once: {@code X-Autessa-Delivery} is the same on every attempt, so drop a delivery id you have seen.
  */
 public final class Webhooks {
 
   public static final String SIGNATURE_HEADER = "X-Autessa-Signature";
   public static final String TIMESTAMP_HEADER = "X-Autessa-Timestamp";
   public static final String EVENT_HEADER = "X-Autessa-Event";
+  /** The same on every attempt of one delivery, so a receiver can drop repeats. */
+  public static final String DELIVERY_HEADER = "X-Autessa-Delivery";
   /** Webhooks older (or newer) than this are rejected, to stop replays. */
   public static final Duration DEFAULT_TOLERANCE = Duration.ofSeconds(300);
 

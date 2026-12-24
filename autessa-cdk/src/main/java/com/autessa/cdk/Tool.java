@@ -49,6 +49,8 @@ public final class Tool extends Construct {
   private List<String> optional = List.of();
   private final List<String> inputs = new ArrayList<>();
   private final Map<String, Object> fixed = new LinkedHashMap<>();
+  private final List<ExternalConnector> connectors = new ArrayList<>();
+  private final List<SecretRef> secrets = new ArrayList<>();
 
   private static final Set<String> INTEGER_SETTINGS = Set.of("amountCents", "expiresInHours");
 
@@ -128,10 +130,32 @@ public final class Tool extends Construct {
     }
   }
 
+  /** The company's connections the tool uses. The deploy links each to the tenant's matching connection. */
+  public Tool connectors(ExternalConnector... connectors) {
+    this.connectors.addAll(java.util.Arrays.asList(connectors));
+    return this;
+  }
+
+  /** Secrets the tool's script reads. The deploy checks they exist first. */
+  public Tool secrets(SecretRef... secrets) {
+    this.secrets.addAll(java.util.Arrays.asList(secrets));
+    return this;
+  }
+
   /** Any other tool setting, passed through as-is. */
   public Tool property(String key, Object value) {
     properties.put(key, value);
     return this;
+  }
+
+  @Override
+  List<String> dependencies() {
+    List<String> out = new ArrayList<>();
+    secrets.forEach(s -> out.add(s.logicalId()));
+    if (authGate != null && authGate.verifier() != null) {
+      out.add(authGate.verifier().logicalId());
+    }
+    return out;
   }
 
   @Override
@@ -162,6 +186,10 @@ public final class Tool extends Construct {
     n.set("tool", tool);
     if (source != null) {
       n.putObject("source").put("path", source);
+    }
+    if (!connectors.isEmpty()) {
+      var refs = n.putArray("connectorRefs");
+      connectors.forEach(c -> refs.add(c.logicalId()));
     }
     return n;
   }

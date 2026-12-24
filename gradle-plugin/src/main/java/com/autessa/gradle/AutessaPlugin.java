@@ -32,6 +32,7 @@ import org.gradle.api.tasks.SourceSetContainer;
  *   <li>{@code autessaDeploy -Pautessa.stage=dev}
  *   <li>{@code autessaPull -Pautessa.stage=dev}
  *   <li>{@code autessaRollback -Pautessa.stage=prod [-Pautessa.to=<deploymentId>]}
+ *   <li>{@code autessaRemove -Pautessa.stage=dev [-Pautessa.confirm=<project name>] [-Pautessa.revokeDeployKeys]}
  *   <li>{@code autessaDeployments -Pautessa.stage=prod}
  *   <li>{@code autessaPublish -Pautessa.stage=prod [-Pautessa.listingVersion=1.2.0] [-Pautessa.release=review]}
  *   <li>{@code autessaTest [-Pautessa.beforeDeploy]}, {@code autessaDev}
@@ -42,7 +43,8 @@ import org.gradle.api.tasks.SourceSetContainer;
  * <p>Options: {@code -Pautessa.prune}, {@code -Pautessa.failOnWiden}, {@code -Pautessa.allowWiden}, {@code -Pautessa.allowPurchase}, {@code -Pautessa.adopt},
  * {@code -Pautessa.allowDestructive}, {@code -Pautessa.wait=false},
  * {@code -Pautessa.force}, {@code -Pautessa.resources=a,b}, {@code -Pautessa.limit=20}, {@code -Pautessa.listingVersion},
- * {@code -Pautessa.changelog}, {@code -Pautessa.release}, {@code -Pautessa.notes}.
+ * {@code -Pautessa.changelog}, {@code -Pautessa.release}, {@code -Pautessa.notes}, {@code -Pautessa.confirm},
+ * {@code -Pautessa.revokeDeployKeys}.
  */
 public class AutessaPlugin implements Plugin<Project> {
 
@@ -53,6 +55,7 @@ public class AutessaPlugin implements Plugin<Project> {
           Map.entry("deploy", "Deploys the project to -Pautessa.stage (every tenant of a fanout)."),
           Map.entry("pull", "Exports -Pautessa.stage's tenant into autessa.yaml and source files."),
           Map.entry("rollback", "Rolls -Pautessa.stage back to its last good deployment (or -Pautessa.to)."),
+          Map.entry("remove", "Removes the whole project from -Pautessa.stage: previews it, prints each step (DELETES DATA on the ones that delete data), then asks you to type the project's name (-Pautessa.confirm=<project name> in pipelines). -Pautessa.revokeDeployKeys also revokes the company's deploy keys that deploy only this project."),
           Map.entry("deployments", "Lists recent deployments for -Pautessa.stage."),
           Map.entry("test", "Runs tests/*.test.yaml against a fake Autessa, with no account. -Pautessa.beforeDeploy runs the offline deploy checks."),
           Map.entry("dev", "Serves the project's apps locally against a fake Autessa, with sample data."),
@@ -100,6 +103,8 @@ public class AutessaPlugin implements Plugin<Project> {
         t.getChangelog().set(prop(project, "autessa.changelog"));
         t.getRelease().set(prop(project, "autessa.release"));
         t.getNotes().set(prop(project, "autessa.notes"));
+        t.getConfirm().set(prop(project, "autessa.confirm"));
+        t.getRevokeDeployKeys().set(flag(project, "autessa.revokeDeployKeys", false));
       });
     }
     // With the java plugin, load the project class from the main source set and compile first.

@@ -35,6 +35,7 @@ Install: the BOM `com.autessa:autessa-bom` plus features such as `com.autessa:au
 - Key: the AUTESSA_API_KEY environment variable. Which key works for which library: README.md#keys. The CDK uses deploy keys (AUTESSA_DEPLOY_KEY_<STAGE>).
 - Firewall: checkInput, checkOutput, checkToolCall, checkToolResult, checkToolDefinitions, checkVoice; verdict.stops().
 - Server: https://api.autessa.com, or AUTESSA_BASE_URL.
+- Extra headers for a proxy or gateway in front of the API: AUTESSA_EXTRA_HEADERS, a JSON object of names to values, or the client builder's `.headers(Map)`.
 - Until a company has a firewall policy nothing is checked: the action is ALLOW and `getWarnings()` says so.
 - Follow `verdict.decide()` (proceed, reply, toolResult, withheldTools, hold) instead of comparing actions. After a passed challenge, run the same check again and follow the new verdict.
 - Pass your own conversation id (8 bytes or more, no placeholder) and the same `subjectId` on every check. The library gets the signed session id.

@@ -61,6 +61,7 @@ public final class Agent extends Construct {
   private final Map<String, Object> passthrough = new LinkedHashMap<>();
   private final List<Tool> tools = new ArrayList<>();
   private Table knowledge;
+  private McpServer mcpServer;
   private FirewallPolicy firewallPolicy;
 
   Agent(String logicalId) {
@@ -147,6 +148,12 @@ public final class Agent extends Construct {
     return this;
   }
 
+  /** An MCP server the agent can use. */
+  public Agent mcpServer(McpServer server) {
+    this.mcpServer = server;
+    return this;
+  }
+
   /** The firewall policy that guards this agent. */
   public Agent firewall(FirewallPolicy policy) {
     this.firewallPolicy = policy;
@@ -186,8 +193,8 @@ public final class Agent extends Construct {
    */
   public Map<String, Object> settings() {
     Map<String, Object> out = new LinkedHashMap<>(shorthand);
-    if (!out.isEmpty() && knowledge == null) {
-      // The platform picks SEARCH itself for an agent bound to a table.
+    if (!out.isEmpty() && knowledge == null && mcpServer == null) {
+      // The platform picks MCP or SEARCH itself for an agent bound to a server or a table.
       out.put("agentType", "SIMPLE");
     }
     for (List<String> keys : ALIASES) {
@@ -223,10 +230,25 @@ public final class Agent extends Construct {
       ArrayNode refs = n.putArray("toolRefs");
       tools.forEach(t -> refs.add(t.logicalId()));
     }
+    if (mcpServer != null) {
+      n.put("mcpServerRef", mcpServer.logicalId());
+    }
     if (knowledge != null) {
       n.put("autessaDbTableRef", knowledge.logicalId());
     }
     return n;
+  }
+
+  @Override
+  List<String> dependencies() {
+    List<String> out = new ArrayList<>();
+    tools.forEach(t -> out.add(t.logicalId()));
+    for (Construct c : new Construct[] {mcpServer, knowledge, firewallPolicy}) {
+      if (c != null) {
+        out.add(c.logicalId());
+      }
+    }
+    return out;
   }
 
   /** The firewall policy this agent uses, or {@code null}. The build writes it to {@code firewallPolicies}. */

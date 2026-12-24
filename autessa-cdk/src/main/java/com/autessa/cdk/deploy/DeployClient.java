@@ -547,6 +547,59 @@ public final class DeployClient {
   }
 
   /**
+   * What removing a whole project from a stage would delete or release, with table row counts. Needs a deploy key with
+   * "Preview changes" or "Deploy".
+   *
+   * @param project the project's name (the manifest's {@code project})
+   * @param revokeDeployKeys also revoke the company's deploy keys that deploy only this project
+   */
+  public RemovalPreview removePreview(String project, String stage, boolean revokeDeployKeys) {
+    ObjectNode body = client.json().createObjectNode();
+    body.put("project", Objects.requireNonNull(project, "project"));
+    body.put("stage", Objects.requireNonNull(stage, "stage"));
+    if (revokeDeployKeys) {
+      body.put("revokeDeployKeys", true);
+    }
+    JsonNode r = client.execute(named(ApiRequest.post("/clients/deploy/remove/preview").json(body)), JsonNode.class);
+    if (r instanceof ObjectNode o) {
+      if (!o.hasNonNull("project")) {
+        o.put("project", project);
+      }
+      if (!o.hasNonNull("stage")) {
+        o.put("stage", stage);
+      }
+    }
+    return RemovalPreview.from(r);
+  }
+
+  /**
+   * Removes a whole project from a stage, exactly as {@code preview} showed: deletes everything the stage's deploy state
+   * records (tables with all their rows) and releases what it adopted. Poll the result with {@link #waitForDeployment}.
+   * Running it again finishes a removal that stopped part-way. Needs a deploy key with "Deploy".
+   *
+   * @param confirm the project's name, typed again
+   */
+  public DeploymentResponse remove(RemovalPreview preview, String confirm, boolean revokeDeployKeys) {
+    Objects.requireNonNull(preview, "preview");
+    if (preview.fingerprint() == null || preview.fingerprint().isBlank()) {
+      throw new IllegalArgumentException("A removal needs the fingerprint of its preview.");
+    }
+    ObjectNode body = client.json().createObjectNode();
+    body.put("project", preview.project());
+    body.put("stage", preview.stage());
+    body.put("confirm", Objects.requireNonNull(confirm, "confirm"));
+    body.put("fingerprint", preview.fingerprint());
+    if (revokeDeployKeys) {
+      body.put("revokeDeployKeys", true);
+    }
+    JsonNode r =
+        client.execute(
+            ApiRequest.post("/clients/deploy/remove").json(body).options(withSource(RequestOptions.builder()).build()).build(),
+            JsonNode.class);
+    return client.convert(normalizePermissions(r), DeploymentResponse.class);
+  }
+
+  /**
    * Publishes what a stage has deployed as a version of the company's Marketplace listing. Needs a deploy key with
    * the "Publish to Marketplace" permission ({@code MARKETPLACE_PUBLISH}).
    *

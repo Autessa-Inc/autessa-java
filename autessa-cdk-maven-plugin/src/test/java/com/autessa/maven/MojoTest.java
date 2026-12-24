@@ -117,6 +117,34 @@ class MojoTest {
   }
 
   @Test
+  void removeGoalAsksForTheProjectNameThenRemoves() throws Exception {
+    server.onJson("POST", "/clients/deploy/remove/preview",
+        "{\"project\":\"demo\",\"stage\":\"dev\",\"fingerprint\":\"" + "a".repeat(64) + "\",\"deletesData\":true,"
+            + "\"steps\":[{\"kind\":\"tables\",\"logicalId\":\"notes\",\"action\":\"REMOVE\",\"rows\":12,\"destructive\":true}]}");
+    server.onJson("POST", "/clients/deploy/remove", "{\"deploymentId\":\"r1\",\"status\":\"RUNNING\"}");
+    server.onJson("GET", "/clients/deploy/deployments/r1", "{\"deploymentId\":\"r1\",\"status\":\"SUCCEEDED\"}");
+
+    RemoveMojo wrong = configure(new RemoveMojo());
+    wrong.input = () -> new java.io.StringReader("other\n");
+    MojoFailureException e = assertThrows(MojoFailureException.class, wrong::execute);
+    assertTrue(e.getMessage().contains("doesn't match"), e.getMessage());
+    assertTrue(server.requests("POST", "/clients/deploy/remove").isEmpty(), "nothing was removed");
+
+    RemoveMojo typed = configure(new RemoveMojo());
+    typed.input = () -> new java.io.StringReader("demo\n");
+    typed.execute();
+    JsonNode body = server.requests("POST", "/clients/deploy/remove").get(0).json();
+    assertEquals("demo", body.get("confirm").asText());
+    assertEquals("a".repeat(64), body.get("fingerprint").asText());
+
+    RemoveMojo pipeline = configure(new RemoveMojo());
+    pipeline.confirm = "demo";
+    pipeline.input = () -> new java.io.StringReader("");
+    pipeline.execute();
+    assertEquals(2, server.requests("POST", "/clients/deploy/remove").size());
+  }
+
+  @Test
   void publishGoal() throws Exception {
     Files.writeString(dir.resolve("autessa.listing.yaml"), "slug: demo-bot\nname: Demo bot\n");
     server.onJson("POST", "/clients/deploy/marketplace/publish", "{\"slug\":\"demo-bot\",\"version\":\"1.0.1\"}");

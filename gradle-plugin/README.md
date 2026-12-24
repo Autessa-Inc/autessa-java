@@ -1,6 +1,6 @@
 # autessa-cdk-gradle-plugin
 
-The [Autessa CDK](../autessa-cdk/README.md) for Gradle (plugin id `com.autessa.cdk`): eleven tasks, `autessaInit`, `autessaBuild`, `autessaDiff`, `autessaDeploy`, `autessaRollback`, `autessaDeployments`, `autessaPull`, `autessaPublish`, `autessaTest`, `autessaDev` and `autessaChat`, for Java teams who keep their Autessa setup in a repo.
+The [Autessa CDK](../autessa-cdk/README.md) for Gradle (plugin id `com.autessa.cdk`): twelve tasks, `autessaInit`, `autessaBuild`, `autessaDiff`, `autessaDeploy`, `autessaRollback`, `autessaRemove`, `autessaDeployments`, `autessaPull`, `autessaPublish`, `autessaTest`, `autessaDev` and `autessaChat`, for Java teams who keep their Autessa setup in a repo.
 
 ## Quickstart
 
@@ -9,11 +9,11 @@ The [Autessa CDK](../autessa-cdk/README.md) for Gradle (plugin id `com.autessa.c
 ```kotlin
 plugins {
     java
-    id("com.autessa.cdk") version "0.2.1"
+    id("com.autessa.cdk") version "0.3.0"
 }
 
 dependencies {
-    implementation("com.autessa:autessa-cdk:0.2.1")
+    implementation("com.autessa:autessa-cdk:0.3.0")
 }
 ```
 
@@ -68,6 +68,7 @@ The full CDK reference is in [docs/cdk-reference.md](../docs/cdk-reference.md).
 | `autessaDeploy` | `-Pautessa.prune`, `-Pautessa.wait=false`, `-Pautessa.allowWiden=true` (deploy refuses changes that widen access without it), `-Pautessa.allowPurchase=true` (deploy refuses changes that cost money, marked `WILL PURCHASE`, without it; the stage must also set `allowPhonePurchase: true`), `-Pautessa.adopt=true` (deploy refuses to take over a resource already in the tenant, marked `ADOPT`, without it), `-Pautessa.allowDestructive=true` (deploy refuses to delete columns and their data, marked `DELETES DATA`, without it) |
 | `autessaPull` | `-Pautessa.resources=tickets,triage`, `-Pautessa.force` |
 | `autessaRollback` | `-Pautessa.to=<deploymentId>` |
+| `autessaRemove` | Removes the whole project from `-Pautessa.stage`: previews it, prints each step (`DELETES DATA` on the ones that delete data), then asks you to type the project's name. `-Pautessa.confirm=<project name>` (for pipelines, no prompt), `-Pautessa.revokeDeployKeys=true` (also revoke the company's deploy keys that deploy only this project), `-Pautessa.wait=false` |
 | `autessaDeployments` | `-Pautessa.limit=20` |
 | `autessaPublish` | Publishes what the stage has deployed to the Marketplace, as the listing in `autessa.listing.yaml` (created the first time, then a new version each time). One stage, not a fanout group; the stage's deploy key needs "Publish to Marketplace". `-Pautessa.listingVersion=1.2.0` (default 1.0.0, then the next patch), `-Pautessa.changelog=<text>`, `-Pautessa.release=draft` (default), `company` or `review`, `-Pautessa.notes=<text>` (for the reviewers) |
 | `autessaTest` | `-Pautessa.beforeDeploy` (the offline deploy checks), `-Pautessa.only=<name>` |

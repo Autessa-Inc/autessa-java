@@ -87,6 +87,7 @@ public final class AutessaClient {
   private final String apiKey;
   private final String baseUrl;
   private final String feature;
+  private final Map<String, String> extraHeaders;
   private final Duration timeout;
   private final RetryPolicy retryPolicy;
   private final Sleeper sleeper;
@@ -97,6 +98,7 @@ public final class AutessaClient {
       String apiKey,
       String baseUrl,
       String feature,
+      Map<String, String> extraHeaders,
       Duration timeout,
       RetryPolicy retryPolicy,
       Sleeper sleeper,
@@ -105,6 +107,7 @@ public final class AutessaClient {
     this.apiKey = apiKey;
     this.baseUrl = baseUrl;
     this.feature = feature;
+    this.extraHeaders = extraHeaders;
     this.timeout = timeout;
     this.retryPolicy = retryPolicy;
     this.sleeper = sleeper;
@@ -126,7 +129,7 @@ public final class AutessaClient {
    * this; you rarely need to.
    */
   public AutessaClient forFeature(String featureName) {
-    return new AutessaClient(apiKey, baseUrl, featureName, timeout, retryPolicy, sleeper, http, mapper);
+    return new AutessaClient(apiKey, baseUrl, featureName, extraHeaders, timeout, retryPolicy, sleeper, http, mapper);
   }
 
   public String baseUrl() {
@@ -264,6 +267,7 @@ public final class AutessaClient {
             .header("Authorization", apiKey)
             .header("User-Agent", userAgent())
             .header("Accept", "application/json");
+    extraHeaders.forEach(b::setHeader);
     if (idempotencyKey != null) {
       b.header("Idempotency-Key", idempotencyKey);
     }
@@ -356,6 +360,7 @@ public final class AutessaClient {
     private String apiKey;
     private String baseUrl;
     private String feature = "core";
+    private Map<String, String> headers = Map.of();
     private Duration timeout = DEFAULT_TIMEOUT;
     private RetryPolicy retryPolicy = RetryPolicy.defaults();
     private Sleeper sleeper = Sleeper.SYSTEM;
@@ -414,6 +419,17 @@ public final class AutessaClient {
       return this;
     }
 
+    /**
+     * Extra headers on every request to Autessa, for example for a proxy in front of it. Added to the
+     * ones in env {@code AUTESSA_EXTRA_HEADERS} (a JSON object of names to values); for the same
+     * header, these win. They can't set {@code Authorization} or the headers the client sets for each
+     * request, such as {@code Content-Type}.
+     */
+    public Builder headers(Map<String, String> headers) {
+      this.headers = new java.util.LinkedHashMap<>(Objects.requireNonNull(headers, "headers"));
+      return this;
+    }
+
     /** Where to read environment variables from. Default {@link System#getenv(String)}. */
     public Builder environment(Function<String, String> env) {
       this.env = Objects.requireNonNull(env, "env");
@@ -448,7 +464,7 @@ public final class AutessaClient {
         http = hb.build();
       }
       return new AutessaClient(
-          key, url, feature, timeout, retryPolicy, sleeper, http, mapper != null ? mapper : Json.newMapper());
+          key, url, feature, ExtraHeaders.resolve(env, headers), timeout, retryPolicy, sleeper, http, mapper != null ? mapper : Json.newMapper());
     }
 
     private static String firstNonBlank(String... values) {

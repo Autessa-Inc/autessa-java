@@ -18,6 +18,7 @@ package com.autessa.cdk;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.util.List;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
@@ -56,6 +57,14 @@ public abstract class Construct {
 
   /** The kind shown in diffs, such as {@code table} or {@code agent}. */
   public abstract String kind();
+
+  /**
+   * The logical ids this construct needs deployed first. The build writes them to the manifest's {@code
+   * resourceDependencies}, for the kinds the deploy orders that way.
+   */
+  List<String> dependencies() {
+    return List.of();
+  }
 
   /** This construct as a Manifest v2 entry. */
   protected abstract ObjectNode toManifest(ObjectMapper mapper);
