@@ -18,10 +18,12 @@ package com.autessa.cdk;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.util.List;
 import java.util.Objects;
+import java.util.function.Function;
 
 /**
- * Gives a company role, group or member access to a resource.
+ * Gives a company role, team or member access to a resource.
  *
  * <pre>{@code
  * project.grant("developers-use-support").companyRole("Developer").on(support).level(Grant.Level.USE);
@@ -44,6 +46,7 @@ public final class Grant extends Construct {
   private String principalRef;
   private Construct resource;
   private Level level;
+  private Function<String, Construct> lookup = id -> null;
 
   Grant(String logicalId) {
     super(logicalId);
@@ -68,10 +71,24 @@ public final class Grant extends Construct {
    */
   public Grant role(Role role) {
     throw new IllegalArgumentException("grant " + logicalId() + ": a Role controls which table rows people see, so it "
-        + "can't be given access to a resource. Use companyRole(\"" + role.displayName() + "\") or group(...).");
+        + "can't be given access to a resource. Use companyRole(\"" + role.displayName() + "\"), team(...) or group(...).");
   }
 
-  /** A group, by name. */
+  /** Everyone on a project team, whoever its managers add. */
+  public Grant team(Team team) {
+    this.principalKind = "PROJECT_TEAM";
+    this.principalRef = Objects.requireNonNull(team, "team").logicalId();
+    return this;
+  }
+
+  /** Everyone on a project team, by its logical id (it may be declared later). */
+  public Grant team(String teamLogicalId) {
+    this.principalKind = "PROJECT_TEAM";
+    this.principalRef = Objects.requireNonNull(teamLogicalId, "teamLogicalId");
+    return this;
+  }
+
+  /** A company team, by name. */
   public Grant group(String groupName) {
     this.principalKind = "GROUP";
     this.principalRef = groupName;
@@ -102,9 +119,27 @@ public final class Grant extends Construct {
     return this;
   }
 
+  /** Deploy order: the resource, then the project team the grant is for. */
+  @Override
+  List<String> dependencies() {
+    List<String> out = new java.util.ArrayList<>();
+    if (resource != null) {
+      out.add(resource.logicalId());
+    }
+    if ("PROJECT_TEAM".equals(principalKind)) {
+      out.add(principalRef);
+    }
+    return out;
+  }
+
+  /** How the build finds a team named by logical id. */
+  void bind(Function<String, Construct> lookup) {
+    this.lookup = lookup;
+  }
+
   @Override
   protected ObjectNode toManifest(ObjectMapper m) {
-    Objects.requireNonNull(principalKind, "grant " + logicalId() + " needs companyRole(), group(), member() or company()");
+    Objects.requireNonNull(principalKind, "grant " + logicalId() + " needs companyRole(), team(), group(), member() or company()");
     Objects.requireNonNull(resource, "grant " + logicalId() + " needs on(resource)");
     Objects.requireNonNull(level, "grant " + logicalId() + " needs level()");
     ObjectNode n = m.createObjectNode();
@@ -112,6 +147,7 @@ public final class Grant extends Construct {
     ObjectNode p = n.putObject("principal");
     switch (principalKind) {
       case "ROLE" -> p.put("type", "ROLE").put("name", principalRef);
+      case "PROJECT_TEAM" -> p.put("type", "TEAM").put("name", Team.nameOf(lookup, principalRef));
       case "GROUP" -> p.put("type", "TEAM").put("name", principalRef);
       case "MEMBER" -> p.put("type", "USER").put("email", principalRef);
       default -> p.put("type", principalKind);

@@ -10,7 +10,7 @@ The Autessa client that every feature library is built on: your key, retries, ty
 <dependency>
   <groupId>com.autessa</groupId>
   <artifactId>autessa-core</artifactId>
-  <version>0.3.0</version>
+  <version>0.4.0</version>
 </dependency>
 ```
 

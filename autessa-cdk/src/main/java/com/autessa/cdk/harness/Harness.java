@@ -169,7 +169,8 @@ public final class Harness implements AutoCloseable {
   /**
    * Runs one tool.
    *
-   * @param as a project role name, or a map such as {@code {role, user: {email}}}, {@code {anonymous: true}} or {@code {system: true}}
+   * @param as a project role name, or a map such as {@code {role, user: {email}}}, {@code {teams: [name]}} (the roles
+   *     assigned to those teams), {@code {anonymous: true}} or {@code {system: true}}
    */
   public RunResult run(String tool, Map<String, ?> inputs, Object as) {
     Map<String, Object> options = new HashMap<>();

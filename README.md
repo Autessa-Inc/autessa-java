@@ -29,7 +29,7 @@ The official Java SDK for Autessa, the enterprise platform for building, securin
     <dependency>
       <groupId>com.autessa</groupId>
       <artifactId>autessa-bom</artifactId>
-      <version>0.3.0</version>
+      <version>0.4.0</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>
@@ -43,7 +43,7 @@ The official Java SDK for Autessa, the enterprise platform for building, securin
 </dependencies>
 ```
 
-For every feature in one dependency, use `autessa-sdk` instead of `autessa-firewall`. Gradle: `implementation(platform("com.autessa:autessa-bom:0.3.0"))`, then `implementation("com.autessa:autessa-firewall")` or `implementation("com.autessa:autessa-sdk")`.
+For every feature in one dependency, use `autessa-sdk` instead of `autessa-firewall`. Gradle: `implementation(platform("com.autessa:autessa-bom:0.4.0"))`, then `implementation("com.autessa:autessa-firewall")` or `implementation("com.autessa:autessa-sdk")`.
 
 **2. Set your key.** A developer key from [Get a free API key](https://builder.autessa.com/get-api-key) works for the firewall. See [Keys](#keys) for the others.
 
@@ -1466,7 +1466,7 @@ More in the [autessa-core README](autessa-core/README.md).
 
 #### What it is
 
-`com.autessa:autessa-bom` is a BOM (bill of materials): a Maven `pom` that pins every Autessa artifact to one version, so you import it once and add the libraries without versions. It covers `autessa-core`, every feature library, `autessa-sdk`, `autessa-cdk`, `autessa-cdk-maven-plugin` and `autessa-spring-boot-starter`. The Gradle plugin is not in the BOM: apply it with `id("com.autessa.cdk") version "0.3.0"` from the Gradle Plugin Portal. `com.autessa:autessa-sdk` is one dependency that brings in `autessa-core` and all ten feature libraries.
+`com.autessa:autessa-bom` is a BOM (bill of materials): a Maven `pom` that pins every Autessa artifact to one version, so you import it once and add the libraries without versions. It covers `autessa-core`, every feature library, `autessa-sdk`, `autessa-cdk`, `autessa-cdk-maven-plugin` and `autessa-spring-boot-starter`. The Gradle plugin is not in the BOM: apply it with `id("com.autessa.cdk") version "0.4.0"` from the Gradle Plugin Portal. `com.autessa:autessa-sdk` is one dependency that brings in `autessa-core` and all ten feature libraries.
 
 #### What you build with it
 
@@ -1485,7 +1485,7 @@ More in the [autessa-core README](autessa-core/README.md).
 | Build tool | Import the BOM | Add a library |
 |---|---|---|
 | Maven | `<dependency>` with `autessa-bom`, `<type>pom</type>`, `<scope>import</scope>` in `<dependencyManagement>` (see [Quickstart](#quickstart)) | `<artifactId>autessa-firewall</artifactId>` with no version |
-| Gradle | `implementation(platform("com.autessa:autessa-bom:0.3.0"))` | `implementation("com.autessa:autessa-firewall")` |
+| Gradle | `implementation(platform("com.autessa:autessa-bom:0.4.0"))` | `implementation("com.autessa:autessa-firewall")` |
 
 #### What you get back
 
@@ -1508,7 +1508,7 @@ With `autessa-sdk`, each feature still needs its own kind of key (see [Keys](#ke
     <dependency>
       <groupId>com.autessa</groupId>
       <artifactId>autessa-bom</artifactId>
-      <version>0.3.0</version>
+      <version>0.4.0</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>
@@ -1824,7 +1824,7 @@ Without it, every environment is built by hand in the Autessa web app: click the
 Start a new project from the agent template (it writes a Maven project; Gradle: `gradle autessaInit -Pautessa.template=agent -Pautessa.name=order-helper` writes a Gradle one):
 
 ```bash
-mvn com.autessa:autessa-cdk-maven-plugin:0.3.0:init -Dautessa.template=agent -Dautessa.name=order-helper
+mvn com.autessa:autessa-cdk-maven-plugin:0.4.0:init -Dautessa.template=agent -Dautessa.name=order-helper
 ```
 
 Or add the CDK to an existing build. Maven:
@@ -1834,7 +1834,7 @@ Or add the CDK to an existing build. Maven:
   <dependency>
     <groupId>com.autessa</groupId>
     <artifactId>autessa-cdk</artifactId>
-    <version>0.3.0</version>
+    <version>0.4.0</version>
   </dependency>
 </dependencies>
 <build>
@@ -1842,7 +1842,7 @@ Or add the CDK to an existing build. Maven:
     <plugin>
       <groupId>com.autessa</groupId>
       <artifactId>autessa-cdk-maven-plugin</artifactId>
-      <version>0.3.0</version>
+      <version>0.4.0</version>
     </plugin>
   </plugins>
 </build>
@@ -1853,11 +1853,11 @@ Gradle (`build.gradle.kts`):
 ```kotlin
 plugins {
     java
-    id("com.autessa.cdk") version "0.3.0"
+    id("com.autessa.cdk") version "0.4.0"
 }
 
 dependencies {
-    implementation("com.autessa:autessa-cdk:0.3.0")
+    implementation("com.autessa:autessa-cdk:0.4.0")
 }
 
 autessa {
@@ -1906,11 +1906,12 @@ Every construct (one declared resource) is created from the `Project` with a **l
 | `ScheduledEvent` | Runs a tool, agent or manager on a schedule | `p.scheduledEvent("nightly").target(cleanup).cron("0 2 * * *").timeZone("UTC")` |
 | `Webhook` | An incoming webhook that runs a tool, agent or manager, or adds a row | `p.webhook("inbound").target(agent)` |
 | `ExternalConnector` | One of the company's own connections (a mailbox, a CRM...), for tools to use. A deploy links to it and never makes one | `p.externalConnector("inbox").connectorType("GMAIL").connectorName("Support inbox")` |
-| `App` | A React app, hosted and published by Autessa | `p.app("portal").dir("apps/portal").buildDir("apps/portal/dist").entry("index.html").customDomain("orders.example.com").auth(Map.of("mode", "CUSTOM_AUTH", "publicSlug", "orders")).grants(g -> g.tools(lookup).agents(agent).table(orders, "READ"))`. `auth` mode is `COMPANY_MEMBERS`, `PUBLIC`, `CUSTOM_AUTH` or `TOKEN`. `.publish(false)` only pushes the files; `.deleteMissingFiles(false)` keeps files no longer in the folder |
+| `App` | A React app, hosted and published by Autessa | `p.app("portal").dir("apps/portal").buildDir("apps/portal/dist").entry("index.html").customDomain("orders.example.com").auth(Map.of("mode", "CUSTOM_AUTH", "publicSlug", "orders")).grants(g -> g.tools(lookup).agents(agent).table(orders, "READ"))`. `auth` mode is `COMPANY_MEMBERS`, `PUBLIC`, `CUSTOM_AUTH` or `TOKEN`. `.publish(false)` only pushes the files; `.deleteMissingFiles(false)` keeps files no longer in the folder; `.capabilities(App.Capability.TEAM_MEMBERS)` declares what its code does for its users (a company Admin approves each) |
 | `PhoneNumber` | A company phone number and where its calls go | `p.phoneNumber("main").areaCode("206").routeTo(agent).greeting("...")`, an existing number with `.number("+12065550100")`, or your own agent: `.routeToExternalAgent(PhoneNumber.externalAgent("wss://...", "TEXT").authSecret(secret).firewall(true).redactAfterCall(true))` |
 | `FirewallPolicy` | Named firewall settings shared between agents | `p.firewallPolicy("strict").set("mode", "ENFORCE")`, or `.policy(Map)` |
-| `Role` | Which table rows people see. Not a company role, so it can't be a grant's principal | `p.role("staff").name("Support staff").permissions("TICKETS_READ")`: `<table>_READ`, `<table>_WRITE`, or `TABLE_READ` for every table. `.description(...)`, and who holds it: `.assignCompanyRole(name)`, `.assignGroup(name)`, `.assignMember(emailVariable)`, `.assignCompany()` |
-| `Grant` | Access to a resource | `p.grant("devs-use").companyRole("Developer").on(agent).level(Grant.Level.USE)`; also `.group("name")`, `.company()` and `.member(emailVariable)` (a `Variable` holding the email, so real addresses stay out of code). Levels: `VIEW`, `USE`, `EDIT`, `ADMIN`. `.role(Role)` always throws: a `Role` only controls rows |
+| `Role` | Which table rows people see. Not a company role, so it can't be a grant's principal | `p.role("staff").name("Support staff").permissions("TICKETS_READ")`: `<table>_READ`, `<table>_WRITE`, or `TABLE_READ` for every table. `.description(...)`, and who holds it: `.assignCompanyRole(name)`, `.assignTeam(team)` (everyone on a project `Team`), `.assignGroup(name)` (a company team), `.assignMember(emailVariable)`, `.assignCompany()` |
+| `Team` | An Autessa team the project owns, for role assignments and grants | `p.team("tm_agents").name("Support: Agents")`: `name` (unique in the project), `.description(...)`, `.managedBy(team)` (the project team whose members also run it; it may be the team itself), `.leads(emailVariable)` (its first leads, used when the deploy creates it), `.directory(d -> d.members(m -> m.departments("Support")))` (members or leads by directory department or job title). A deploy creates it, renames it, sets who manages it and keeps its directory rule; it never adds or removes members or leads by hand. It needs `leads`, `managedBy` or a directory rule with a `leads` side |
+| `Grant` | Access to a resource | `p.grant("devs-use").companyRole("Developer").on(agent).level(Grant.Level.USE)`; also `.team(team)` (a project `Team`), `.group("name")` (a company team), `.company()` and `.member(emailVariable)` (a `Variable` holding the email, so real addresses stay out of code). Levels: `VIEW`, `USE`, `EDIT`, `ADMIN`. `.role(Role)` always throws: a `Role` only controls rows |
 | `ApiKeyScope` | Which resources an existing API key can reach | `p.apiKeyScope("website").allow(agent, "USE")` |
 | `AppKey` | A scoped key a deploy makes and seals in a Secret; nobody sees the value | `p.appKey("site-key").secretName("portal-site-key").allowedHost("api.autessa.com").boundTool(tool).scope(table, "READ").rateLimitPerMinute(600)`, `.rotation(...)` (change it to make a new key) |
 | `WorkQueue` | A queue for work that runs in the background; name it with `queue.idRef()` | `p.workQueue("reads").maxConcurrency(5).stages("read", "check")`. `maxConcurrency` is a starting value: the tenant's own value stays. `runtime` can't change later. `.pauseForUpgrades()` holds it during a deploy and its upgrade steps. It refuses new work while a required update is pending (HTTP 409, `APP_UPDATE_REQUIRED`) unless `.refuseWhileUpdateRequired(false)`; `.staleAfterUpgrade()` completes items queued before a deploy that changed their agent or tool without running them |
@@ -2002,7 +2003,7 @@ Deploy keys look like `autessa_deploy:<keyId>:<secret>` and are sent as they are
 | publish | `autessa-cdk:publish` | `autessaPublish` | Publishes what the stage has deployed to the Marketplace, as the listing in `autessa.listing.yaml`: created the first time, then a new version each time. One stage, not a fanout group | `stage`, `listingVersion=1.2.0` (default 1.0.0, then the next patch), `changelog`, `release=draft` (default), `company` or `review`, `notes` (for the reviewers) |
 | pull | `autessa-cdk:pull` | `autessaPull` | Exports a tenant into `autessa.yaml` (or `autessa.pulled.yaml` when one exists) plus tool sources and app files | `stage`, `resources=a,b` (logical ids or kinds; what they depend on comes too), `force` |
 
-Maven options are `-Dautessa.<option>`, Gradle options `-Pautessa.<option>`. Every goal and task also takes `stage` (required except for `build`, `test`, `dev`, `chat` and `init`), `projectClass`, `stagesFile` (default `autessa.stages.yaml`), `baseUrl` (default `AUTESSA_BASE_URL`, else `https://api.autessa.com`), and in Maven `projectDir` and `skip`. You can also set them in the Maven plugin's `<configuration>` or the Gradle `autessa { }` block. Before the plugin is declared in your `pom.xml`, use the full coordinates: `mvn com.autessa:autessa-cdk-maven-plugin:0.3.0:<goal>`.
+Maven options are `-Dautessa.<option>`, Gradle options `-Pautessa.<option>`. Every goal and task also takes `stage` (required except for `build`, `test`, `dev`, `chat` and `init`), `projectClass`, `stagesFile` (default `autessa.stages.yaml`), `baseUrl` (default `AUTESSA_BASE_URL`, else `https://api.autessa.com`), and in Maven `projectDir` and `skip`. You can also set them in the Maven plugin's `<configuration>` or the Gradle `autessa { }` block. Before the plugin is declared in your `pom.xml`, use the full coordinates: `mvn com.autessa:autessa-cdk-maven-plugin:0.4.0:<goal>`.
 
 Each deploy and rollback is recorded on the tenant's Deployments page with its source: `GITHUB_ACTION` in a GitHub Actions run (with the repo, ref, commit, actor and run link), else `CLI`. A program can say `API` with `AutessaCommands.builder().source(DeploySource.API)`.
 
@@ -2074,7 +2075,7 @@ try (Harness h = Harness.of(commands.harnessInput(null))) {
 ### Agents in code and chat
 
 ```bash
-mvn com.autessa:autessa-cdk-maven-plugin:0.3.0:init -Dautessa.template=agent -Dautessa.name=order-helper
+mvn com.autessa:autessa-cdk-maven-plugin:0.4.0:init -Dautessa.template=agent -Dautessa.name=order-helper
 cd order-helper
 mvn autessa-cdk:test                                  # offline: the model is stubbed
 mvn autessa-cdk:chat -Dautessa.agent=OrderHelper      # Autessa answers as it would the deployed agent; tools run here
@@ -2394,7 +2395,7 @@ Every Autessa SDK and integration connects to the Autessa platform with an Autes
 | Python | `pip install autessa-cdk` | `autessa-cdk diff --stage dev`, then `autessa-cdk deploy --stage dev` |
 | TypeScript | `npm install @autessa/cdk` | `npx autessa-cdk diff --stage dev`, then `npx autessa-cdk deploy --stage dev` |
 | Java (Maven) | `com.autessa:autessa-cdk` and the plugin `com.autessa:autessa-cdk-maven-plugin` | `mvn autessa-cdk:diff -Dautessa.stage=dev`, then `mvn autessa-cdk:deploy -Dautessa.stage=dev` |
-| Java (Gradle) | `id("com.autessa.cdk") version "0.3.0"` and `com.autessa:autessa-cdk` | `gradle autessaDiff -Pautessa.stage=dev`, then `gradle autessaDeploy -Pautessa.stage=dev` |
+| Java (Gradle) | `id("com.autessa.cdk") version "0.4.0"` and `com.autessa:autessa-cdk` | `gradle autessaDiff -Pautessa.stage=dev`, then `gradle autessaDeploy -Pautessa.stage=dev` |
 
 Docs per language: [Python](https://github.com/Autessa-Inc/autessa-python/tree/main/packages/autessa-cdk), [TypeScript](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/cdk), [Java](https://github.com/Autessa-Inc/autessa-java/tree/main/autessa-cdk). A complete project to start from: [autessa-cdk-sample](https://github.com/Autessa-Inc/autessa-cdk-sample). In CI: [autessa-deploy-action](https://github.com/Autessa-Inc/autessa-deploy-action) for TypeScript and Java projects; for Python, run `autessa-cdk diff --stage dev`, then `autessa-cdk deploy --stage dev --yes` in your workflow (`--yes` because CI has no terminal to confirm the deploy in).
 

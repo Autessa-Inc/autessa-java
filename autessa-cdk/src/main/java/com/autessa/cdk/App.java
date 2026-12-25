@@ -42,6 +42,26 @@ import java.util.Set;
  */
 public final class App extends Construct {
 
+  /**
+   * Something an app's code does for the people using it, declared for a company Admin to approve.
+   * PERSONAL_CONNECTIONS: connect the person's own accounts (needs no approval). CONNECTORS: manage connectors.
+   * CONTENT: build and publish tools and agents. AUTOMATIONS: set up automations. SHARING: share or transfer ownership.
+   * MEMBERS: invite or remove company members. TEAM_MEMBERS: add or remove team members. CREDENTIALS: manage API keys
+   * and Secrets. APPS: build and publish apps. PHONE: manage phone numbers.
+   */
+  public enum Capability {
+    PERSONAL_CONNECTIONS,
+    CONNECTORS,
+    CONTENT,
+    AUTOMATIONS,
+    SHARING,
+    MEMBERS,
+    TEAM_MEMBERS,
+    CREDENTIALS,
+    APPS,
+    PHONE
+  }
+
   private static final String COMPANY_MEMBERS = "COMPANY_MEMBERS";
   private static final List<String> AUTH_MODES = List.of(COMPANY_MEMBERS, "PUBLIC", "CUSTOM_AUTH", "TOKEN");
   private static final List<String> AUTH_PROVIDERS = List.of("PASSWORD", "GOOGLE", "MICROSOFT");
@@ -61,6 +81,7 @@ public final class App extends Construct {
   private AppGrants grants;
   private boolean publish = true;
   private Boolean deleteMissingFiles;
+  private List<Capability> capabilities;
 
   App(String logicalId) {
     super(logicalId);
@@ -205,6 +226,19 @@ public final class App extends Construct {
     return this;
   }
 
+  /**
+   * What the app's code does for the people using it, declared on every deploy as the app's settings do. A company
+   * Admin still approves each one there; a deploy never does. Dropping one withdraws the declaration. Leave it out to
+   * keep the app's declarations as they are.
+   */
+  public App capabilities(Capability... capabilities) {
+    if (this.capabilities == null) {
+      this.capabilities = new ArrayList<>();
+    }
+    this.capabilities.addAll(Arrays.asList(capabilities));
+    return this;
+  }
+
   /** The folder build packages. */
   public String bundleDir() {
     return buildDir != null ? buildDir : dir;
@@ -229,6 +263,10 @@ public final class App extends Construct {
     putIfSet(n, "auth", auth, m);
     if (grants != null) {
       n.set("grants", grants.toManifest(m));
+    }
+    if (capabilities != null) {
+      ArrayNode a = n.putArray("capabilities");
+      capabilities.forEach(c -> a.add(c.name()));
     }
     return n;
   }

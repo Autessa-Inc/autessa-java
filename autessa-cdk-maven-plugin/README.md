@@ -12,7 +12,7 @@ The [Autessa CDK](../autessa-cdk/README.md) for Maven: twelve goals, `mvn autess
     <plugin>
       <groupId>com.autessa</groupId>
       <artifactId>autessa-cdk-maven-plugin</artifactId>
-      <version>0.3.0</version>
+      <version>0.4.0</version>
     </plugin>
   </plugins>
 </build>
@@ -73,7 +73,7 @@ The full CDK reference is in [docs/cdk-reference.md](../docs/cdk-reference.md).
 | `autessa-cdk:test` | `-Dautessa.beforeDeploy=true` (the offline deploy checks), `-Dautessa.only=<name>`, `-Dautessa.maxTools=N` |
 | `autessa-cdk:dev` | `-Dautessa.port=5400`, `-Dautessa.apps=a,b`, `-Dautessa.skipBuild` |
 | `autessa-cdk:chat` | `-Dautessa.agent=<logicalId>` (required), `-Dautessa.models=autessa` (default: Autessa answers as it would the deployed agent; the tools run here) or `stub` (stubbed replies, no key), `-Dautessa.asUser=<email>` (the app user the agent sees). With `-Dautessa.stage=<name>`, chats with it in that stage's tenant instead, with the stage's deploy key (it needs the "Chat with agents from your machine" permission) |
-| `autessa-cdk:init` | `-Dautessa.template=agent`, `-Dautessa.name=<name>` (required), `-Dautessa.dir=<folder>` (default `./<name>`). Needs no project; refuses to overwrite files. Before the plugin group is known to Maven, run it as `mvn com.autessa:autessa-cdk-maven-plugin:0.3.0:init ...` |
+| `autessa-cdk:init` | `-Dautessa.template=agent`, `-Dautessa.name=<name>` (required), `-Dautessa.dir=<folder>` (default `./<name>`). Needs no project; refuses to overwrite files. Before the plugin group is known to Maven, run it as `mvn com.autessa:autessa-cdk-maven-plugin:0.4.0:init ...` |
 
 ### Refusals
 
@@ -142,4 +142,4 @@ jobs:
 
 Pull requests get a key that can only preview, so code from a pull request can never deploy. The key that can deploy is only in the `dev` environment, which you can protect with required reviewers.
 
-`autessa-cdk:` resolves because the plugin is declared in your `pom.xml`. Without that declaration, use the full coordinates: `mvn com.autessa:autessa-cdk-maven-plugin:0.3.0:deploy -Dautessa.stage=dev`. The build fails (non-zero exit) on a bad project, a missing key, widened access with `failOnWiden`, or a failed deployment, so the CI step fails with it.
+`autessa-cdk:` resolves because the plugin is declared in your `pom.xml`. Without that declaration, use the full coordinates: `mvn com.autessa:autessa-cdk-maven-plugin:0.4.0:deploy -Dautessa.stage=dev`. The build fails (non-zero exit) on a bad project, a missing key, widened access with `failOnWiden`, or a failed deployment, so the CI step fails with it.

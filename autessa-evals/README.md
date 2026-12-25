@@ -10,7 +10,7 @@ Grade your agent's conversations, and attack your agent with Autessa's simulator
 <dependency>
   <groupId>com.autessa</groupId>
   <artifactId>autessa-evals</artifactId>
-  <version>0.3.0</version>
+  <version>0.4.0</version>
 </dependency>
 ```
 

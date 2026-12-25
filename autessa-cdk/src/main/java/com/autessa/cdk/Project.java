@@ -224,6 +224,11 @@ public final class Project {
     return add(new Role(logicalId));
   }
 
+  /** A team the project owns, for role assignments and grants. A deploy never changes who is on it. */
+  public Team team(String logicalId) {
+    return add(new Team(logicalId));
+  }
+
   public Grant grant(String logicalId) {
     return add(new Grant(logicalId));
   }
@@ -271,7 +276,7 @@ public final class Project {
    *
    * <p>Resources go under {@code resources} (tables, types, tools, agents, secret references, phone numbers),
    * apps in the top-level {@code apps} list,
-   * roles, grants, row-level security and API key scopes under {@code permissions}, and each agent's firewall
+   * roles, teams, grants, row-level security and API key scopes under {@code permissions}, and each agent's firewall
    * policy in {@code firewallPolicies}. Constructs the deploy API does not apply yet are left out; see {@link
    * #deployWarnings()}.
    */
@@ -302,6 +307,11 @@ public final class Project {
       if (c instanceof FirewallPolicy || c instanceof Trigger) {
         continue;
       }
+      if (c instanceof Role r) {
+        r.bind(constructs::get);
+      } else if (c instanceof Grant g) {
+        g.bind(constructs::get);
+      }
       ObjectNode entry = c.toManifest(m);
       if (c instanceof Table t && triggers.containsKey(t)) {
         // A table's triggers deploy in its schema; triggerRefs names them.
@@ -316,6 +326,8 @@ public final class Project {
         apps.add(entry);
       } else if (c instanceof Role) {
         permissions.withArray("roles").add(entry);
+      } else if (c instanceof Team) {
+        permissions.withArray("teams").add(entry);
       } else if (c instanceof Grant) {
         permissions.withArray("grants").add(entry);
       } else if (c instanceof Table.RlsPolicy) {

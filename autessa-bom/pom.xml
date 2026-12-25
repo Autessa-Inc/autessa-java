@@ -25,7 +25,7 @@
        in every project that imports it. Keep the version equal to the parent's (versions:set updates both). -->
   <groupId>com.autessa</groupId>
   <artifactId>autessa-bom</artifactId>
-  <version>0.3.0</version>
+  <version>0.4.0</version>
   <packaging>pom</packaging>
 
   <name>Autessa BOM</name>

@@ -2392,6 +2392,8 @@ var AutessaHarness = (() => {
       __publicField(this, "agentsById", /* @__PURE__ */ new Map());
       __publicField(this, "tablesById", /* @__PURE__ */ new Map());
       __publicField(this, "roles", /* @__PURE__ */ new Map());
+      /** The project's teams by logicalId (`permissions.teams`). */
+      __publicField(this, "teams", /* @__PURE__ */ new Map());
       __publicField(this, "secretNames", /* @__PURE__ */ new Set());
       __publicField(this, "sealedByDeploy", /* @__PURE__ */ new Set());
       __publicField(this, "apps");
@@ -2521,6 +2523,7 @@ var AutessaHarness = (() => {
     }
     loadRoles() {
       const p = this.input.manifest.permissions ?? {};
+      for (const t of p.teams ?? []) this.teams.set(String(t.logicalId), t);
       for (const r of p.roles ?? []) {
         this.roles.set(String(r.logicalId), r);
         this.policies.set(String(r.logicalId), /* @__PURE__ */ new Map());
@@ -2665,21 +2668,56 @@ var AutessaHarness = (() => {
       const spec = typeof given === "string" ? { role: given } : given;
       if (spec.anonymous) return { ...none, kind: "ANONYMOUS", id: null, email: null };
       if (spec.system) return { ...none, kind: "SYSTEM", id: null, email: null };
-      const roles = spec.roles ?? (spec.role ? [spec.role] : []);
-      for (const r of roles) {
+      const named = spec.roles ?? (spec.role ? [spec.role] : []);
+      for (const r of named) {
         if (!this.roles.has(r)) throw new Error(`No role "${r}" in this project. Roles: ${[...this.roles.keys()].join(", ") || "none"}.`);
       }
+      const byDirectory = this.directoryTeams(spec.user?.department, spec.user?.title);
+      const teams = [.../* @__PURE__ */ new Set([...(spec.teams ?? []).map((t) => String(this.teams.get(t)?.name ?? t)), ...byDirectory.members, ...byDirectory.leads])];
+      const roles = [...named, ...this.rolesOfTeams(teams).filter((r) => !named.includes(r))];
       const label = (roles[0] ?? "member").toLowerCase();
       return {
         kind: "USER",
         roles,
         id: spec.user?.id ?? `user-${label}`,
         email: spec.user?.email ?? `${label}@example.test`,
-        teams: spec.teams ?? [],
+        teams,
+        ...byDirectory.leads.length ? { leadOf: byDirectory.leads } : {},
         companyRoles: spec.companyRoles ?? [],
         appUserId: spec.appUserId ?? null,
         isAppUser: spec.appUserEmail !== void 0
       };
+    }
+    /**
+     * The project teams (by name) whose directory rule matches a person with this department and job title: a side
+     * matches when the department is in its departments OR the title is in its titles, exact, ignoring case and
+     * surrounding spaces.
+     */
+    directoryTeams(department, title) {
+      const fold = (v) => typeof v === "string" ? v.trim().toLowerCase() : "";
+      const dept = fold(department);
+      const job = fold(title);
+      const has = (list, v) => !!v && Array.isArray(list) && list.some((x) => fold(x) === v);
+      const matches2 = (side) => !!side && (has(side.departments, dept) || has(side.titles, job));
+      const out = { members: [], leads: [] };
+      if (!dept && !job) return out;
+      for (const t of this.teams.values()) {
+        const name = String(t.name ?? t.logicalId);
+        if (matches2(t.directory?.members)) out.members.push(name);
+        if (matches2(t.directory?.leads)) out.leads.push(name);
+      }
+      return out;
+    }
+    /** The project roles with a `TEAM` assignment naming one of these teams. */
+    rolesOfTeams(teams) {
+      if (!teams.length) return [];
+      const names = new Set(teams.map((t) => t.trim().toLowerCase()));
+      const out = [];
+      for (const [id, r] of this.roles) {
+        const assigned = (r.assignments ?? []).some((a) => String(a?.type ?? "").toUpperCase() === "TEAM" && names.has(String(a.name ?? "").trim().toLowerCase()));
+        if (assigned) out.push(id);
+      }
+      return out;
     }
     accessFor(identity, table) {
       const list = [];
@@ -3969,6 +4007,7 @@ ${DEV_AUTH}`;
     for (const a of m.apps ?? []) register(a.logicalId, "apps");
     if ((m.apps ?? []).length) counts["apps"] = m.apps.length;
     for (const r of m.permissions?.roles ?? []) register(r.logicalId, "roles");
+    for (const t of m.permissions?.teams ?? []) register(t.logicalId, "teams");
     if (total > MAX_RESOURCES) error("TOO_MANY_RESOURCES", `A project can have at most ${MAX_RESOURCES} resources; this one has ${total}. Combine some, or split the project into two.`);
     const maxTools = input.maxTools ?? DEFAULT_MAX_TOOLS;
     const toolCount = (res.tools ?? []).length;
@@ -4221,6 +4260,27 @@ ${DEV_AUTH}`;
         predicateOk(`Role "${String(r.logicalId)}"`, tp.rowPredicate);
       }
     }
+    const teamNames = /* @__PURE__ */ new Map();
+    for (const t of p.teams ?? []) {
+      const id = String(t.logicalId);
+      const name = typeof t.name === "string" ? t.name.trim() : "";
+      if (!name) error("BAD_TEAM", `Team "${id}" needs a name.`);
+      else if (teamNames.has(name.toLowerCase())) error("BAD_TEAM", `Teams "${teamNames.get(name.toLowerCase())}" and "${id}" are both named "${name}". Roles and grants name a team by its name, so each needs its own.`);
+      else teamNames.set(name.toLowerCase(), id);
+      if (t.managedBy !== void 0 && kindOf.get(String(t.managedBy)) !== "teams") error("BAD_REFERENCE", `Team "${id}": managedBy names "${String(t.managedBy)}", which isn't a project team.`);
+      for (const e of Array.isArray(t.leads) ? t.leads : []) {
+        if (typeof e !== "string" || !/^[^@\s]+@[^@\s]+$/.test(e.trim())) error("BAD_TEAM", `Team "${id}": leads lists "${String(e)}", which isn't an email address.`);
+      }
+      if (t.directory !== void 0) {
+        const sides = ["members", "leads"].filter((side) => t.directory?.[side] !== void 0);
+        const values = (side) => ["departments", "titles"].flatMap((f) => Array.isArray(t.directory?.[side]?.[f]) ? t.directory[side][f] : []);
+        if (!sides.length) error("BAD_TEAM", `Team "${id}": a directory rule needs at least one department or title, for members or for leads.`);
+        for (const side of sides) if (!values(side).some((v) => typeof v === "string" && v.trim())) error("BAD_TEAM", `Team "${id}": directory ${side} names no department or title.`);
+      }
+      if (!(Array.isArray(t.leads) && t.leads.length) && t.managedBy === void 0 && t.directory?.leads === void 0) {
+        error("BAD_TEAM", `Team "${id}" would have nobody to run it: give it leads (company members' emails), a managedBy team, or a directory rule with a leads side.`);
+      }
+    }
     for (const rls of p.rowLevelSecurity ?? []) {
       if (!roles.has(String(rls.role))) error("BAD_REFERENCE", `rowLevelSecurity names role "${String(rls.role)}", which is not in permissions.roles.`);
       tableOk(`Row security on "${String(rls.table)}"`, String(rls.table), rls.columnRules);
@@ -4228,8 +4288,9 @@ ${DEV_AUTH}`;
     }
     for (const g of p.grants ?? []) {
       const kind = kindOf.get(String(g.resource));
-      if (!kind || kind === "roles") error("BAD_REFERENCE", `A grant names "${String(g.resource)}", which is not a project resource.`);
-      else if (["types", "secretRefs", "phoneNumbers", "appKeys", "workQueues", "content", "upgradeSteps", "liveCounts", "changeLogs", "bucketFeeds", "checks", "uploadTables", "notifyTargets", "metrics", "alarms"].includes(kind)) error("BAD_GRANT", `A grant names "${String(g.resource)}" (${kind}); share types, secrets, phone numbers, keys and queues in Autessa, not through project grants.`);
+      if (!kind || kind === "roles" || kind === "teams") error("BAD_REFERENCE", `A grant names "${String(g.resource)}", which is not a project resource.`);
+      else if (kind === "workQueues") error("BAD_GRANT", `A grant names work queue "${String(g.resource)}". Work queues have no sharing: anyone in the company may add work to one, and each item runs as the person who added it, so grant USE on the tools its items run instead.`);
+      else if (["types", "secretRefs", "phoneNumbers", "appKeys", "content", "upgradeSteps", "liveCounts", "changeLogs", "bucketFeeds", "checks", "uploadTables", "notifyTargets", "metrics", "alarms"].includes(kind)) error("BAD_GRANT", `A grant names "${String(g.resource)}" (${kind}); share types, secrets, phone numbers and keys in Autessa, not through project grants.`);
       if (!LEVELS.includes(String(g.level).toUpperCase())) error("BAD_GRANT", `Unknown level "${String(g.level)}": use VIEW, USE, EDIT or ADMIN.`);
     }
     for (const k of p.apiKeyScopes ?? []) {
@@ -4286,7 +4347,8 @@ ${DEV_AUTH}`;
   // src/harness/core/session.ts
   function defaultActors(b) {
     const roles = [...b.roles.keys()].map((r) => ({ id: `role:${r}`, label: String(b.roles.get(r).name ?? r), group: "Roles", as: r }));
-    return [{ id: "owner", label: "Table owner (sees everything)", as: null }, ...roles];
+    const teams = [...b.teams.keys()].map((t) => ({ id: `team:${t}`, label: String(b.teams.get(t).name ?? t), group: "Teams", as: { teams: [String(b.teams.get(t).name ?? t)] } }));
+    return [{ id: "owner", label: "Table owner (sees everything)", as: null }, ...roles, ...teams];
   }
   function applyDevDoc(b, doc) {
     if (doc?.clock !== void 0) b.setClock(doc.clock);

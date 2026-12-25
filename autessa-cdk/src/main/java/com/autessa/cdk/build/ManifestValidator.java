@@ -86,14 +86,14 @@ public final class ManifestValidator {
     Set<String> roles = ids(m.at("/permissions/roles"));
     Set<String> secrets = ids(m.at("/resources/secretRefs"));
     Set<String> seen = new HashSet<>();
-    // logicalIds are unique across resources, apps and roles.
+    // logicalIds are unique across resources, apps, roles and teams.
     for (String list : new String[] {"/resources/tables", "/resources/tools", "/resources/agents",
         "/resources/managers", "/resources/scheduledEvents", "/resources/webhooks", "/resources/mcpServers",
         "/resources/externalConnectors", "/resources/types", "/resources/secretRefs", "/resources/phoneNumbers",
         "/resources/appKeys", "/resources/workQueues", "/resources/content", "/resources/upgradeSteps",
         "/resources/liveCounts", "/resources/changeLogs", "/resources/bucketFeeds", "/resources/checks",
         "/resources/uploadTables", "/resources/notifyTargets", "/resources/metrics", "/resources/alarms",
-        "/apps", "/permissions/roles"}) {
+        "/apps", "/permissions/roles", "/permissions/teams"}) {
       for (JsonNode n : iter(m.at(list))) {
         String id = n.path("logicalId").asText(null);
         if (id != null && !seen.add(id)) {
@@ -191,10 +191,19 @@ public final class ManifestValidator {
     for (JsonNode f : iter(m.get("firewallPolicies"))) {
       need(out, agents, f.path("agent").asText(), "firewall policy " + f.path("logicalId").asText(), "agent");
     }
+    teamProblems(m, out);
+    Set<String> teams = ids(m.at("/permissions/teams"));
     for (JsonNode g : iter(m.at("/permissions/grants"))) {
       String id = "grant on " + g.path("resource").asText();
       need(out, all, g.path("resource").asText(), id, "resource");
+      if (teams.contains(g.path("resource").asText())) {
+        out.add(id + ": a team is who a grant is for (team(...)), not a resource to share");
+      }
+      if (queues.contains(g.path("resource").asText())) {
+        out.add(workQueueGrantRefusal(g.path("resource").asText()));
+      }
     }
+    appCapabilityProblems(m, out);
     for (JsonNode r : iter(m.at("/permissions/rowLevelSecurity"))) {
       String id = "row-level security on " + r.path("table").asText();
       need(out, tables, r.path("table").asText(), id, "table");
@@ -205,6 +214,160 @@ public final class ManifestValidator {
       iter(s.get("resources")).forEach(r -> need(out, all, r.asText(), id, "resource"));
     }
     return out;
+  }
+
+  /** Most values one side of a directory rule may list (departments plus titles), and the longest value. */
+  private static final int DIRECTORY_MAX_VALUES = 100;
+  private static final int DIRECTORY_MAX_LENGTH = 255;
+  private static final java.util.regex.Pattern EMAIL = java.util.regex.Pattern.compile("^[^@\\s]+@[^@\\s]+$");
+  private static final java.util.regex.Pattern PLACEHOLDER = java.util.regex.Pattern.compile("\\{\\{.*\\}\\}");
+  private static final List<String> APP_CAPABILITIES =
+      java.util.Arrays.stream(com.autessa.cdk.App.Capability.values()).map(Enum::name).toList();
+
+  /** Why the deploy API refuses a grant on a work queue. */
+  public static String workQueueGrantRefusal(String logicalId) {
+    return "A grant names work queue \"" + logicalId + "\". Work queues have no sharing: anyone in the company may add "
+        + "work to one, and each item runs as the person who added it, so grant USE on the tools its items run instead.";
+  }
+
+  /**
+   * Project teams the deploy API would refuse: a team needs a name, no two teams share a name (roles and grants name a
+   * team by it), {@code managedBy} names a project team (the team itself is allowed), {@code leads} are email
+   * addresses, a directory rule names at least one department or title, and someone runs the team: {@code leads},
+   * {@code managedBy}, or a directory rule with a {@code leads} side.
+   */
+  private static void teamProblems(JsonNode m, List<String> out) {
+    Set<String> teams = ids(m.at("/permissions/teams"));
+    java.util.Map<String, String> byName = new java.util.HashMap<>();
+    for (JsonNode t : iter(m.at("/permissions/teams"))) {
+      String id = t.path("logicalId").asText();
+      String name = t.path("name").asText("").trim();
+      if (name.isEmpty()) {
+        out.add("team " + id + " needs a name");
+      } else {
+        String other = byName.putIfAbsent(name.toLowerCase(java.util.Locale.ROOT), id);
+        if (other != null) {
+          out.add("teams " + other + " and " + id + " are both named \"" + name + "\". Roles and grants name a team by "
+              + "its name, so each needs its own");
+        }
+      }
+      if (t.hasNonNull("managedBy") && !teams.contains(t.path("managedBy").asText())) {
+        out.add("team " + id + ": managedBy names \"" + t.path("managedBy").asText() + "\", which isn't a project team. "
+            + "Name a Team in this project, or the team itself");
+      }
+      JsonNode leads = t.get("leads");
+      if (leads != null && !leads.isArray()) {
+        out.add("team " + id + ": leads must be a list of email addresses");
+      }
+      Set<String> seen = new HashSet<>();
+      for (JsonNode e : iter(leads)) {
+        String email = e.isTextual() ? e.asText().trim() : "";
+        // A {{variable}} is filled in at deploy, so it can't be checked here.
+        if (!PLACEHOLDER.matcher(email).find() && !EMAIL.matcher(email).matches()) {
+          out.add("team " + id + ": leads lists \"" + (e.isTextual() ? e.asText() : e.toString())
+              + "\", which isn't an email address");
+        } else if (!seen.add(email.toLowerCase(java.util.Locale.ROOT))) {
+          out.add("team " + id + ": leads lists \"" + email + "\" twice");
+        }
+      }
+      JsonNode directory = t.get("directory");
+      if (directory != null) {
+        directoryProblems(id, directory, out);
+      }
+      boolean ruleLeads = directory != null && directory.has("leads");
+      boolean hasLeads = leads != null && leads.isArray() && !leads.isEmpty();
+      if (!hasLeads && !t.hasNonNull("managedBy") && !ruleLeads) {
+        out.add("team " + id + " would have nobody to run it: give it leads (company members' emails), a managedBy "
+            + "team, or a directory rule with a leads side");
+      }
+    }
+  }
+
+  /** Problems with one team's {@code directory} rule; it must name at least one value, on a side that names one. */
+  private static void directoryProblems(String id, JsonNode directory, List<String> out) {
+    if (!directory.isObject()) {
+      out.add("team " + id + ": directory must be { members?, leads? }");
+      return;
+    }
+    directory.fieldNames().forEachRemaining(k -> {
+      if (!k.equals("members") && !k.equals("leads")) {
+        out.add("team " + id + ": directory has no \"" + k + "\". It takes members and leads");
+      }
+    });
+    int sides = 0;
+    for (String side : List.of("members", "leads")) {
+      JsonNode match = directory.get(side);
+      if (match == null) {
+        continue;
+      }
+      sides++;
+      if (!match.isObject()) {
+        out.add("team " + id + ": directory " + side + " must be { departments?, titles? }");
+        continue;
+      }
+      match.fieldNames().forEachRemaining(k -> {
+        if (!k.equals("departments") && !k.equals("titles")) {
+          out.add("team " + id + ": directory " + side + " has no \"" + k + "\". It takes departments and titles");
+        }
+      });
+      int count = 0;
+      for (String field : List.of("departments", "titles")) {
+        JsonNode values = match.get(field);
+        if (values == null) {
+          continue;
+        }
+        if (!values.isArray()) {
+          out.add("team " + id + ": directory " + side + "." + field + " must be a list");
+          continue;
+        }
+        Set<String> seen = new HashSet<>();
+        for (JsonNode v : values) {
+          String text = v.isTextual() ? v.asText().trim() : "";
+          if (text.isEmpty()) {
+            out.add("team " + id + ": directory " + side + "." + field + " has an empty value");
+          } else if (text.length() > DIRECTORY_MAX_LENGTH) {
+            out.add("team " + id + ": a directory " + side + "." + field + " value is longer than " + DIRECTORY_MAX_LENGTH
+                + " characters");
+          } else if (!seen.add(text.toLowerCase(java.util.Locale.ROOT))) {
+            out.add("team " + id + ": directory " + side + "." + field + " lists \"" + text + "\" twice");
+          }
+        }
+        count += values.size();
+      }
+      if (count == 0) {
+        out.add("team " + id + ": directory " + side + " names no department or title");
+      }
+      if (count > DIRECTORY_MAX_VALUES) {
+        out.add("team " + id + ": directory " + side + " may list at most " + DIRECTORY_MAX_VALUES + " values");
+      }
+    }
+    if (sides == 0) {
+      out.add("team " + id + ": a directory rule needs at least one department or title, for members or for leads");
+    }
+  }
+
+  /** An app capability the deploy API doesn't know, or one listed twice. */
+  private static void appCapabilityProblems(JsonNode m, List<String> out) {
+    for (JsonNode a : iter(m.get("apps"))) {
+      JsonNode caps = a.get("capabilities");
+      if (caps == null) {
+        continue;
+      }
+      String id = a.path("logicalId").asText();
+      if (!caps.isArray()) {
+        out.add("app " + id + ": capabilities must be a list");
+        continue;
+      }
+      Set<String> seen = new HashSet<>();
+      for (JsonNode c : caps) {
+        String name = c.asText();
+        if (!c.isTextual() || !APP_CAPABILITIES.contains(name)) {
+          out.add("app " + id + ": \"" + name + "\" is not an app capability. Use " + String.join(", ", APP_CAPABILITIES));
+        } else if (!seen.add(name)) {
+          out.add("app " + id + ": capabilities lists " + name + " twice");
+        }
+      }
+    }
   }
 
   /** Counts, unique names, and that each alarm watches a declared metric by dimensions it has. */

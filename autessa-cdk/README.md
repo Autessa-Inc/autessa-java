@@ -14,14 +14,14 @@ Stop clicking the same tenant together by hand in every environment. The Autessa
 **1. Create a project:**
 
 ```bash
-mvn com.autessa:autessa-cdk-maven-plugin:0.3.0:init -Dautessa.template=agent -Dautessa.name=order-helper
+mvn com.autessa:autessa-cdk-maven-plugin:0.4.0:init -Dautessa.template=agent -Dautessa.name=order-helper
 cd order-helper
 ```
 
 On Windows (PowerShell):
 
 ```powershell
-mvn com.autessa:autessa-cdk-maven-plugin:0.3.0:init "-Dautessa.template=agent" "-Dautessa.name=order-helper"
+mvn com.autessa:autessa-cdk-maven-plugin:0.4.0:init "-Dautessa.template=agent" "-Dautessa.name=order-helper"
 cd order-helper
 ```
 
@@ -90,6 +90,6 @@ Using Gradle? `gradle autessaInit -Pautessa.template=agent -Pautessa.name=order-
 | Python | `pip install autessa-cdk` | `autessa-cdk diff --stage dev`, then `autessa-cdk deploy --stage dev` |
 | TypeScript | `npm install @autessa/cdk` | `npx autessa-cdk diff --stage dev`, then `npx autessa-cdk deploy --stage dev` |
 | Java (Maven) | `com.autessa:autessa-cdk` and the plugin `com.autessa:autessa-cdk-maven-plugin` | `mvn autessa-cdk:diff -Dautessa.stage=dev`, then `mvn autessa-cdk:deploy -Dautessa.stage=dev` |
-| Java (Gradle) | `id("com.autessa.cdk") version "0.3.0"` and `com.autessa:autessa-cdk` | `gradle autessaDiff -Pautessa.stage=dev`, then `gradle autessaDeploy -Pautessa.stage=dev` |
+| Java (Gradle) | `id("com.autessa.cdk") version "0.4.0"` and `com.autessa:autessa-cdk` | `gradle autessaDiff -Pautessa.stage=dev`, then `gradle autessaDeploy -Pautessa.stage=dev` |
 
 Docs per language: [Python](https://github.com/Autessa-Inc/autessa-python/tree/main/packages/autessa-cdk), [TypeScript](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/cdk), [Java](https://github.com/Autessa-Inc/autessa-java/tree/main/autessa-cdk). A complete project to start from: [autessa-cdk-sample](https://github.com/Autessa-Inc/autessa-cdk-sample). In CI: [autessa-deploy-action](https://github.com/Autessa-Inc/autessa-deploy-action) for TypeScript and Java projects; for Python, run the two commands above in your workflow.

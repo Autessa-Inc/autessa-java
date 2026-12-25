@@ -21,6 +21,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Function;
 
 /**
  * An AutessaDB role, which table rows and columns people see: {@code
@@ -35,6 +36,7 @@ public final class Role extends Construct {
   private Table memberTable;
   private String emailColumn;
   private final List<String[]> memberRules = new ArrayList<>();
+  private Function<String, Construct> lookup = id -> null;
 
   Role(String logicalId) {
     super(logicalId);
@@ -61,7 +63,19 @@ public final class Role extends Construct {
     return this;
   }
 
-  /** Gives the role to a team, by name. */
+  /** Gives the role to everyone on a project team, whoever its managers add. */
+  public Role assignTeam(Team team) {
+    assignments.add(new String[] {"PROJECT_TEAM", "name", java.util.Objects.requireNonNull(team, "team").logicalId()});
+    return this;
+  }
+
+  /** Gives the role to everyone on a project team, by its logical id (it may be declared later). */
+  public Role assignTeam(String teamLogicalId) {
+    assignments.add(new String[] {"PROJECT_TEAM", "name", java.util.Objects.requireNonNull(teamLogicalId, "teamLogicalId")});
+    return this;
+  }
+
+  /** Gives the role to a company team, by name. */
   public Role assignGroup(String groupName) {
     assignments.add(new String[] {"TEAM", "name", groupName});
     return this;
@@ -122,6 +136,10 @@ public final class Role extends Construct {
     if (!assignments.isEmpty()) {
       var list = n.putArray("assignments");
       for (String[] a : assignments) {
+        if ("PROJECT_TEAM".equals(a[0])) {
+          list.addObject().put("type", "TEAM").put("name", Team.nameOf(lookup, a[2]));
+          continue;
+        }
         ObjectNode p = list.addObject().put("type", a[0]);
         if (a[1] != null) {
           p.put(a[1], a[2]);
@@ -142,6 +160,16 @@ public final class Role extends Construct {
       memberRules.forEach(r -> where.addObject().put("column", r[0]).put(r[1], r[2]));
     }
     return n;
+  }
+
+  @Override
+  List<String> dependencies() {
+    return assignments.stream().filter(a -> "PROJECT_TEAM".equals(a[0])).map(a -> a[2]).toList();
+  }
+
+  /** How the build finds a team named by logical id. */
+  void bind(Function<String, Construct> lookup) {
+    this.lookup = lookup;
   }
 
   /** The role's name in the tenant. */
