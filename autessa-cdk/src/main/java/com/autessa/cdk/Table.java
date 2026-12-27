@@ -69,6 +69,9 @@ public final class Table extends Construct {
   private boolean roleOnly;
   private final List<String> tags = new ArrayList<>();
   private Boolean appendOnly;
+  private boolean rowShares;
+  private String shareGroup;
+  private String shareGroupColumn;
   private final List<String> vectorize = new ArrayList<>();
   private final List<Map<String, Object>> seedData = new ArrayList<>();
   private final List<RlsPolicy> policies = new ArrayList<>();
@@ -190,6 +193,68 @@ public final class Table extends Construct {
 
   boolean isRoleOnly() {
     return roleOnly;
+  }
+
+  /** The row predicate for "the rows shared with this person" (the table needs {@link #rowShares}). */
+  public static final Map<String, Object> ROW_SHARED = Map.of("kind", "ROW_SHARE");
+
+  private static final java.util.regex.Pattern SHARE_GROUP_NAME = java.util.regex.Pattern.compile("^[a-z0-9][a-z0-9_.:-]{0,99}$");
+
+  /**
+   * Row sharing, one row at a time: rows can be shared with people, teams or the whole company
+   * ({@code autessa.autessadb.shares}). A new row is shared with whoever wrote it. A role limits the table to the rows
+   * shared with each person with {@link #ROW_SHARED}. Set when the table is created; a deploy can't change it.
+   */
+  public Table rowShares() {
+    this.rowShares = true;
+    return this;
+  }
+
+  /**
+   * Row sharing by share group: the row whose {@code groupColumn} holds K is in share group ({@code group}, K), and
+   * sharing the group shares every such row, in every table naming the same group, including rows added later. A new
+   * group is claimed by its first writer.
+   *
+   * @param group the share group, such as {@code myapp:request}: 1-100 of a-z, 0-9, {@code _ - . :}
+   * @param groupColumn the indexed SHORT_TEXT column holding each row's group key (not masked)
+   */
+  public Table rowShares(String group, String groupColumn) {
+    if (group == null || groupColumn == null) {
+      throw new IllegalArgumentException("Table " + logicalId() + ": rowShares needs both group and groupColumn, or neither.");
+    }
+    if (!SHARE_GROUP_NAME.matcher(group).matches()) {
+      throw new IllegalArgumentException("Table " + logicalId() + ": rowShares group \"" + group
+          + "\" must be 1-100 of a-z, 0-9, '_', '-', '.' or ':', starting with a letter or digit.");
+    }
+    this.rowShares = true;
+    this.shareGroup = group;
+    this.shareGroupColumn = groupColumn;
+    return this;
+  }
+
+  boolean hasRowShares() {
+    return rowShares;
+  }
+
+  private void checkRowShares() {
+    if (shareGroupColumn == null) {
+      return;
+    }
+    Column col = columns.stream().filter(c -> c.name.equals(shareGroupColumn)).findFirst().orElse(null);
+    String where = "Table " + logicalId() + ": rowShares groupColumn \"" + shareGroupColumn + "\"";
+    if (col == null) {
+      throw new IllegalArgumentException(where + " is not a column.");
+    }
+    if (col.type != ColumnType.SHORT_TEXT) {
+      throw new IllegalArgumentException(where + " must be SHORT_TEXT.");
+    }
+    if (Boolean.TRUE.equals(col.masked)) {
+      throw new IllegalArgumentException(where + " can't be masked: it holds the group's id.");
+    }
+    // The share check finds a group's rows through this index, so it stays a lookup on a table of any size.
+    if (!Boolean.TRUE.equals(col.indexed)) {
+      throw new IllegalArgumentException(where + " must be indexed.");
+    }
   }
 
   /** Columns to embed for semantic search. */
@@ -329,6 +394,13 @@ public final class Table extends Construct {
       schema.set("tags", m.valueToTree(tags));
     }
     putIfSet(schema, "appendOnly", appendOnly, m);
+    if (rowShares) {
+      checkRowShares();
+      ObjectNode rs = schema.putObject("rowShares");
+      if (shareGroup != null) {
+        rs.put("group", shareGroup).put("groupColumn", shareGroupColumn);
+      }
+    }
     if (!seedData.isEmpty()) {
       n.set("seedData", m.valueToTree(seedData));
     }
@@ -560,6 +632,10 @@ public final class Table extends Construct {
           throw new IllegalArgumentException("Table " + table.logicalId() + ": a row-level security column rule names \""
               + column + "\", which is not a column.");
         }
+      }
+      if (predicate != null && "ROW_SHARE".equals(predicate.get("kind")) && !(table instanceof Table t && t.hasRowShares())) {
+        throw new IllegalArgumentException("Table " + table.logicalId() + ": row-level security \"" + name
+            + "\" uses ROW_SHARED, so the table needs rowShares.");
       }
       for (Role role : roles) {
         ObjectNode e = entries.addObject();

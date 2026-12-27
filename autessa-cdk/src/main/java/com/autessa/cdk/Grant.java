@@ -30,16 +30,26 @@ import java.util.function.Function;
  * project.grant("owner-admin").member(ownerEmail).on(tickets).level(Grant.Level.ADMIN);
  * }</pre>
  *
+ * <p>A grant may name a type, {@link SecretRef}, {@link AppKey}, {@link PhoneNumber} or {@link WorkQueue} as well as
+ * tables, tools, agents, managers, MCP servers, webhooks and apps. It is applied after its resource, and the project
+ * team it names, exist.
+ *
  * <p>Diffs mark any grant change that gives more access than before as {@code WIDENS}.
  */
 public final class Grant extends Construct {
 
-  /** Access levels, from least to most. */
+  /**
+   * Access levels, from least to most. A grant on a {@link SecretRef} or {@link AppKey} is use-only: {@code VIEW} or
+   * {@code USE} give Use; a SecretRef may also be given {@code REVEAL} (only on a secret marked revealable).
+   * {@code REVEAL} is refused on every other kind.
+   */
   public enum Level {
     VIEW,
     USE,
     EDIT,
-    ADMIN
+    ADMIN,
+    /** See a secret's value as well as use it. Only on a {@link SecretRef} whose Secret is marked revealable. */
+    REVEAL
   }
 
   private String principalKind;

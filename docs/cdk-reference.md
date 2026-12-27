@@ -5,7 +5,7 @@ The full reference for [autessa-cdk](../autessa-cdk/README.md), the [Maven plugi
 ## The short path: an agent
 
 ```bash
-mvn com.autessa:autessa-cdk-maven-plugin:0.4.0:init -Dautessa.template=agent -Dautessa.name=order-helper
+mvn com.autessa:autessa-cdk-maven-plugin:0.4.1:init -Dautessa.template=agent -Dautessa.name=order-helper
 cd order-helper
 mvn autessa-cdk:test                                  # offline: the model is stubbed
 mvn autessa-cdk:chat -Dautessa.agent=OrderHelper      # your tools locally; Autessa answers as the deployed agent would
@@ -38,7 +38,7 @@ p.agent("OrderHelper")
   <dependency>
     <groupId>com.autessa</groupId>
     <artifactId>autessa-cdk</artifactId>
-    <version>0.4.0</version>
+    <version>0.4.1</version>
   </dependency>
 </dependencies>
 <build>
@@ -46,7 +46,7 @@ p.agent("OrderHelper")
     <plugin>
       <groupId>com.autessa</groupId>
       <artifactId>autessa-cdk-maven-plugin</artifactId>
-      <version>0.4.0</version>
+      <version>0.4.1</version>
     </plugin>
   </plugins>
 </build>
@@ -307,7 +307,8 @@ Every construct takes a logical id: unique in the project, letters, digits, `_` 
 | `Metric` | `p.metric("finished").name("RecordsFinished").dimensions("Lane")`, `.gauge()`, `.unit(Metric.Unit.SECONDS)` ([below](#metrics-and-alarms)) |
 | `Alarm` | `p.alarm("stalled").metric(finished).comparison(Alarm.Comparison.LT).threshold(1).periods(3).periodSeconds(600)` |
 | A role for the people in a table | `p.role("reviewer").members(team, "email").memberWhere("role", "reviewer")`, with `team.roleOnly()` |
-| `Content` | `p.content("library").table(prompts).key("prompt_key").source("prompts.json")` |
+| Rows shared with each person | `p.table("requests").rowShares("myapp:request", "request_id").rowLevelSecurity("shared", List.of(Operation.READ, Operation.WRITE), Table.ROW_SHARED, staff)`; `.rowShares()` shares rows one by one. A new row is shared with whoever wrote it; scripts share with `autessa.autessadb.shares` |
+| `Content` | `p.content("library").table(prompts).key("prompt_key").source("prompts.json")`; `.whenAddedLater("enabled", false)` for rows a later deploy adds |
 | `Agent` | `p.agent("support").instructions("...").model("small").tools(triage).firewall(policy).memory(Map.of(...))`; `.tools(...)` attaches them to the agent, `.knowledge(tickets)`, `.firewall(Map.of("mode", "ENFORCE"))` (a policy of its own, `<id>-firewall`), and any other setting with `.agent(Map)` or `.property(key, value)`, which win over the shorthand |
 | `Manager` | `p.manager("desk").instructions("...").agents(billing, support)`: one entry point that hands each request to one of its agents |
 | `McpServer` | `p.mcpServer("docs").url("https://...").authType(McpServer.AuthType.BEARER_TOKEN).authSecret(token)`, used with `agent.mcpServer(docs)` |
@@ -319,7 +320,7 @@ Every construct takes a logical id: unique in the project, letters, digits, `_` 
 | `FirewallPolicy` | `p.firewallPolicy("strict").set("mode", "ENFORCE")` |
 | `Role` | `p.role("staff").name("Support staff").description("...").permissions("TICKETS_READ")`: which table rows people see. Held by `.assignCompanyRole("Support")`, `.assignTeam(team)` (everyone on a project `Team`), `.assignGroup("name")` (a company team), `.assignMember(emailVariable)` or `.assignCompany()`. Not a company role, so it can't be a `Grant` principal. |
 | `Team` | `p.team("tm_agents").name("Support: Agents").description("...").managedBy(leads).leads(leadEmail).directory(d -> d.members(m -> m.departments("Support")))`: an Autessa team the project owns. `name` is unique in the project (roles and grants name the team by it); `managedBy` is the project team (a `Team` or its logical id, or the team itself) whose members also run it; `leads` are the emails of its first leads, used only when the deploy creates it; `directory` puts people on it (`members`) or makes them its leads (`leads`) by directory department or job title. A deploy creates it, renames it, sets who manages it and keeps its directory rule; it never adds or removes members or leads by hand. See [Teams](#teams). |
-| `Grant` | `p.grant("devs-use").companyRole("Developer").on(agent).level(Grant.Level.USE)`; also `.team(team)` (a project `Team`), `.group("name")` (a company team), `.member(emailVariable)` and `.company()` |
+| `Grant` | `p.grant("devs-use").companyRole("Developer").on(agent).level(Grant.Level.USE)`; also `.team(team)` (a project `Team`), `.group("name")` (a company team), `.member(emailVariable)` and `.company()`. `Grant.Level` is `VIEW`, `USE`, `EDIT`, `ADMIN`, or `REVEAL` on a `SecretRef` (see [Grants on every kind](#grants-on-every-kind)) |
 | `ApiKeyScope` | `p.apiKeyScope("website").allow(agent, "USE")` |
 | `SecretRef` | `p.secret("crm-token", "CRM_API_TOKEN")`: a name only, never a value; set the value in Autessa. Deploy checks it exists in the tenant. Use `secret.ref()` (`{{secret:crm-token}}`) in fields |
 | `Variable` | `p.variable("model").defaultValue("small")`; use `model.ref()` (it is `{{model}}`) anywhere a string goes |
@@ -415,9 +416,21 @@ p.app("desk").dir("apps/desk").capabilities(App.Capability.TEAM_MEMBERS, App.Cap
 - A deploy declares them, as the app's settings do. A company Admin still approves each one there; a deploy never does. Dropping one withdraws the declaration the project made. Leave `capabilities` out to keep the app's declarations as they are.
 - The build refuses an unknown capability and one listed twice.
 
-### Work queues and grants
+### Grants on every kind
 
-Work queues have no sharing: anyone in the company may add work to one, and each item runs as the person who added it. So a grant can't name a work queue (the build refuses it, as the deploy does); grant `USE` on the tools its items run instead.
+A grant may name a table, tool, agent, manager, MCP server, webhook or app, and also a `Type`, `SecretRef`, `AppKey`, `PhoneNumber` or `WorkQueue`. Each grant is applied after its resource, and the project team it names, exist.
+
+```java
+p.grant("g_intake").team(agents).on(intake).level(Grant.Level.USE);
+p.grant("g_vendor").team(leads).on(vendorKey).level(Grant.Level.REVEAL);
+```
+
+- A grant on a `SecretRef` is for use: `VIEW` or `USE` give Use. `REVEAL` also lets people see the value, and only on a secret marked revealable: the deploy preview refuses `REVEAL` on a sealed secret, whose value nobody can ever see. The build refuses `EDIT` and `ADMIN`: manage a secret in Autessa.
+- An `AppKey` is use-only: give `USE`. Nobody can view, rotate or widen a key through a grant, so the build refuses `EDIT`, `ADMIN` and `REVEAL`.
+- `REVEAL` is only for a `SecretRef`; the build refuses it on every other kind.
+- A work queue a deploy creates is private: only the person deploying, company admins and whoever the project's grants share it with can reach it. Each item runs as the person who added it, so grant `USE` on the queue to whoever runs the tools that add its work (and `USE` on those tools).
+- Content, upgrade steps, live counts, change logs, bucket feeds, checks, upload tables, notify targets, metrics and alarms have no sharing, so the build refuses a grant on one.
+- Up to 0.4.0 the build refused every grant on a work queue. `ManifestValidator.workQueueGrantRefusal` is kept for code that names it, but it is deprecated and no longer used.
 
 ### Notify targets
 

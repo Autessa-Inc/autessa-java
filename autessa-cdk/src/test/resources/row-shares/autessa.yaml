@@ -1,0 +1,24 @@
+metadata: { name: rs-harness }
+resources:
+  tables:
+    - logicalId: Requests
+      schema:
+        tableName: Requests
+        rowShares: { group: "app:request", groupColumn: request_id }
+        columnDefinitions:
+          - { columnName: request_id, columnType: SHORT_TEXT, indexed: true }
+          - { columnName: title, columnType: SHORT_TEXT }
+  tools:
+    - { logicalId: Add, source: tools/add.as }
+    - { logicalId: Mine, source: tools/mine.as }
+    - { logicalId: Share, source: tools/share.as }
+    - { logicalId: Unshare, source: tools/unshare.as }
+permissions:
+  roles:
+    - logicalId: Staff
+      name: staff
+      tablePolicies:
+        - { table: Requests, rowPredicate: { kind: ROW_SHARE }, writeCheck: SAME_AS_READ }
+    - logicalId: Officer
+      name: officer
+      permissions: [REQUESTS_WRITE]

@@ -153,7 +153,7 @@ public final class ManifestBuilder {
       }
       checkEntry(app, appFiles, problems);
     }
-    checkRolePermissions(manifest, problems);
+    checkRolePermissions(manifest, problems, warnings);
     checkReferences(manifest, contents, problems);
     checkAppGrants(manifest, problems);
     ArrayNode files = manifest.putArray("files");
@@ -206,8 +206,34 @@ public final class ManifestBuilder {
     return logicalId.replace("-", "").replace("_", "").toUpperCase(Locale.ROOT);
   }
 
-  /** Refuses a role's permission strings here, the way the deploy API would, so it isn't a 400 at deploy. */
-  private static void checkRolePermissions(ObjectNode manifest, List<String> problems) {
+  private static List<String> maskedColumns(JsonNode table) {
+    List<String> out = new ArrayList<>();
+    for (JsonNode c : table.at("/schema/columnDefinitions")) {
+      if (c.path("masked").asBoolean(false)) {
+        out.add(c.path("columnName").asText());
+      }
+    }
+    return out;
+  }
+
+  /** A role that can write a masked column it reads masked: an app that saves the whole row writes the placeholder. */
+  private static String maskedWriterWarning(String role, String table, List<String> columns) {
+    boolean many = columns.size() > 1;
+    StringBuilder named = new StringBuilder();
+    for (String c : columns) {
+      named.append(named.length() > 0 ? ", " : "").append('"').append(c).append('"');
+    }
+    return "Role " + role + ": it can write the masked column" + (many ? "s " : " ") + named + " of table \"" + table
+        + "\" but reads " + (many ? "them" : "it") + " masked, so an app that saves the whole row it read writes the "
+        + "placeholder over the real value. Give the table a rowLevelSecurity policy for this role with a column rule "
+        + "for each: visibility VISIBLE to read and write it, or writable: false to leave it unread and unchanged.";
+  }
+
+  /**
+   * Refuses a role's permission strings here, the way the deploy API would, so it isn't a 400 at deploy. Warns about
+   * masked columns a role can write but reads masked.
+   */
+  private static void checkRolePermissions(ObjectNode manifest, List<String> problems, List<String> warnings) {
     Map<String, JsonNode> tables = new LinkedHashMap<>();
     for (JsonNode t : manifest.at("/resources/tables")) {
       tables.put(squash(t.path("logicalId").asText()), t);
@@ -215,7 +241,36 @@ public final class ManifestBuilder {
     for (JsonNode role : manifest.at("/permissions/roles")) {
       String id = role.path("logicalId").asText();
       List<String> policies = new ArrayList<>();
-      role.path("tablePolicies").forEach(p -> policies.add(p.path("table").asText()));
+      List<JsonNode> written = new ArrayList<>();
+      role.path("tablePolicies").forEach(written::add);
+      for (JsonNode p : manifest.at("/permissions/rowLevelSecurity")) {
+        if (id.equals(p.path("role").asText())) {
+          written.add(p);
+        }
+      }
+      written.forEach(p -> policies.add(p.path("table").asText()));
+      for (JsonNode p : written) {
+        boolean writes = p.has("writeCheck");
+        for (JsonNode o : p.path("operations")) {
+          writes |= "WRITE".equals(o.asText());
+        }
+        JsonNode t = tables.get(squash(p.path("table").asText()));
+        if (!writes || t == null) {
+          continue;
+        }
+        Map<String, JsonNode> rules = new LinkedHashMap<>();
+        p.path("columnRules").forEach(r -> rules.put(r.path("columnName").asText(), r));
+        List<String> blind = new ArrayList<>();
+        for (String c : maskedColumns(t)) {
+          JsonNode r = rules.get(c);
+          if (r == null || (r.path("writable").asBoolean(true) && !"VISIBLE".equalsIgnoreCase(r.path("visibility").asText()))) {
+            blind.add(c);
+          }
+        }
+        if (!blind.isEmpty()) {
+          warnings.add(maskedWriterWarning(id, t.path("logicalId").asText(), blind));
+        }
+      }
       for (JsonNode raw : role.path("permissions")) {
         String permission = raw.asText().strip().toUpperCase(Locale.ROOT);
         boolean write = permission.endsWith("_WRITE");
@@ -228,6 +283,12 @@ public final class ManifestBuilder {
           continue;
         }
         if (write) {
+          for (JsonNode t : all ? tables.values() : List.of(tables.get(squash(table)))) {
+            List<String> masked = maskedColumns(t);
+            if (!policies.contains(t.path("logicalId").asText()) && !masked.isEmpty()) {
+              warnings.add(maskedWriterWarning(id, t.path("logicalId").asText(), masked));
+            }
+          }
           continue;
         }
         // A read-only policy names every column.

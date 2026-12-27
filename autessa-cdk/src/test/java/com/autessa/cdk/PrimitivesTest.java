@@ -153,6 +153,38 @@ class PrimitivesTest {
   }
 
   @Test
+  void contentWhenAddedLaterArrivesSwitchedOff() {
+    Project p = Project.create("rules");
+    Table t = p.table("rules").column("code", ColumnType.SHORT_TEXT).column("enabled", ColumnType.BOOLEAN)
+        .column("review_state", ColumnType.SHORT_TEXT);
+    java.util.Map<String, Object> rule = java.util.Map.of("code", "6c", "enabled", true);
+    p.content("rule-set").table(t).key("code").row(rule).column("enabled", ContentPolicy.ADD)
+        .whenAddedLater("enabled", false).whenAddedLater("review_state", "NEW");
+    JsonNode n = manifest(p).at("/resources/content/0/whenAddedLater");
+    assertEquals(false, n.path("enabled").asBoolean(true));
+    assertEquals("NEW", n.path("review_state").asText());
+
+    Project keyed = Project.create("keyed");
+    keyed.content("c").table(prompts(keyed)).key("prompt_key").policy(ContentPolicy.ADD)
+        .row(java.util.Map.of("prompt_key", "a")).whenAddedLater("prompt_key", "x");
+    IllegalArgumentException e = assertThrows(IllegalArgumentException.class, keyed::toManifest);
+    assertTrue(e.getMessage().contains("whenAddedLater can't set the key column \"prompt_key\""), e.getMessage());
+
+    Project offered = Project.create("offered");
+    Table o = offered.table("rules").column("code", ColumnType.SHORT_TEXT).column("enabled", ColumnType.BOOLEAN);
+    offered.content("c").table(o).key("code").row(rule).whenAddedLater(java.util.Map.of("enabled", false));
+    e = assertThrows(IllegalArgumentException.class, offered::toManifest);
+    assertTrue(e.getMessage().contains("whenAddedLater sets \"enabled\", whose policy is OFFER. A column the rows also have takes policy ADD."),
+        e.getMessage());
+
+    // A column no row has needs no policy.
+    Project later = Project.create("later");
+    Table l = later.table("rules").column("code", ColumnType.SHORT_TEXT).column("review_state", ColumnType.SHORT_TEXT);
+    later.content("c").table(l).key("code").row(java.util.Map.of("code", "x")).whenAddedLater("review_state", "NEW");
+    assertEquals("NEW", manifest(later).at("/resources/content/0/whenAddedLater/review_state").asText());
+  }
+
+  @Test
   void appKeyGoesInResourcesWithNoValue() {
     Project p = Project.create("keys");
     Table assets = p.table("assets").column("title", ColumnType.SHORT_TEXT);

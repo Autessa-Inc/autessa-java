@@ -9,11 +9,11 @@ The [Autessa CDK](../autessa-cdk/README.md) for Gradle (plugin id `com.autessa.c
 ```kotlin
 plugins {
     java
-    id("com.autessa.cdk") version "0.4.0"
+    id("com.autessa.cdk") version "0.4.1"
 }
 
 dependencies {
-    implementation("com.autessa:autessa-cdk:0.4.0")
+    implementation("com.autessa:autessa-cdk:0.4.1")
 }
 ```
 

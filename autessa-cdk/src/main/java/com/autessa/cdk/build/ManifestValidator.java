@@ -199,8 +199,9 @@ public final class ManifestValidator {
       if (teams.contains(g.path("resource").asText())) {
         out.add(id + ": a team is who a grant is for (team(...)), not a resource to share");
       }
-      if (queues.contains(g.path("resource").asText())) {
-        out.add(workQueueGrantRefusal(g.path("resource").asText()));
+      String refusal = grantRefusal(g.path("resource").asText(), kindOf(m, g.path("resource").asText()), g.path("level").asText(null));
+      if (refusal != null) {
+        out.add(refusal);
       }
     }
     appCapabilityProblems(m, out);
@@ -224,10 +225,65 @@ public final class ManifestValidator {
   private static final List<String> APP_CAPABILITIES =
       java.util.Arrays.stream(com.autessa.cdk.App.Capability.values()).map(Enum::name).toList();
 
-  /** Why the deploy API refuses a grant on a work queue. */
+  /**
+   * Why the deploy API refused a grant on a work queue, up to 0.4.0.
+   *
+   * @deprecated Work queues are shared like any other resource now: a grant may name one, and the build no longer
+   *     refuses it. A queue a deploy creates is private (to the person deploying, company admins and what the project's
+   *     grants share it with), so grant {@code USE} on it to whoever runs the tools that add its work. Kept so 0.4.0
+   *     code still compiles; it will be removed in a later release.
+   */
+  @Deprecated(forRemoval = true)
   public static String workQueueGrantRefusal(String logicalId) {
     return "A grant names work queue \"" + logicalId + "\". Work queues have no sharing: anyone in the company may add "
         + "work to one, and each item runs as the person who added it, so grant USE on the tools its items run instead.";
+  }
+
+  /** Resource kinds that have no sharing, so no grant may name them. */
+  private static final List<String> UNSHARED_KINDS = List.of("content", "upgradeSteps", "liveCounts", "changeLogs",
+      "bucketFeeds", "checks", "uploadTables", "notifyTargets", "metrics", "alarms");
+  private static final String SECRET_GRANT_LEVELS = "Secrets are shared for use: give USE, or REVEAL on a secret marked "
+      + "revealable. Manage a secret in Autessa.";
+  private static final String APP_KEY_GRANT_LEVELS = "App keys are use-only: give USE. Nobody can view, rotate or widen "
+      + "a key through a grant.";
+  private static final String REVEAL_ONLY_SECRETS = "REVEAL is only for secretRefs.";
+
+  /** The {@code resources} kind holding {@code logicalId}, or null. */
+  private static String kindOf(JsonNode m, String logicalId) {
+    JsonNode resources = m.path("resources");
+    for (java.util.Iterator<String> it = resources.fieldNames(); it.hasNext(); ) {
+      String kind = it.next();
+      for (JsonNode e : iter(resources.get(kind))) {
+        if (logicalId.equals(e.path("logicalId").asText(null))) {
+          return kind;
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Why the deploy API would refuse a grant of {@code level} on {@code logicalId} of {@code kind}, or null. A secretRef
+   * takes VIEW or USE (READ and WRITE are the same: Use) or REVEAL; an app key takes VIEW or USE; REVEAL is only for
+   * secretRefs; and content, upgrade steps, live counts, change logs, bucket feeds, checks, upload tables, notify
+   * targets, metrics and alarms have no sharing. Whether a secret is sealed is known only in the tenant: the deploy
+   * preview refuses REVEAL on one.
+   */
+  static String grantRefusal(String logicalId, String kind, String level) {
+    if (kind != null && UNSHARED_KINDS.contains(kind)) {
+      return "A grant names \"" + logicalId + "\" (" + kind + "), which has no sharing. Grants can name types, "
+          + "secretRefs, appKeys, phoneNumbers and workQueues among the project's other resources.";
+    }
+    String l = level == null ? "" : level.trim().toUpperCase(java.util.Locale.ROOT);
+    if ("secretRefs".equals(kind)) {
+      return List.of("VIEW", "READ", "USE", "WRITE", "REVEAL").contains(l) ? null
+          : "Grant on \"" + logicalId + "\": " + SECRET_GRANT_LEVELS;
+    }
+    if ("appKeys".equals(kind)) {
+      return List.of("VIEW", "READ", "USE", "WRITE").contains(l) ? null
+          : "Grant on \"" + logicalId + "\": " + APP_KEY_GRANT_LEVELS;
+    }
+    return "REVEAL".equals(l) ? "Grant on \"" + logicalId + "\": " + REVEAL_ONLY_SECRETS : null;
   }
 
   /**

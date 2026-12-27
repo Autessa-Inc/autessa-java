@@ -93,6 +93,8 @@ public final class AutessaClient {
   private final Sleeper sleeper;
   private final HttpClient http;
   private final ObjectMapper mapper;
+  /** Signs every request when set (RFC 9421, {@code sig-b1}); null = requests are sent exactly as before. */
+  private final com.autessa.core.signing.RequestSigningKey signingKey;
 
   private AutessaClient(
       String apiKey,
@@ -103,7 +105,8 @@ public final class AutessaClient {
       RetryPolicy retryPolicy,
       Sleeper sleeper,
       HttpClient http,
-      ObjectMapper mapper) {
+      ObjectMapper mapper,
+      com.autessa.core.signing.RequestSigningKey signingKey) {
     this.apiKey = apiKey;
     this.baseUrl = baseUrl;
     this.feature = feature;
@@ -113,6 +116,7 @@ public final class AutessaClient {
     this.sleeper = sleeper;
     this.http = http;
     this.mapper = mapper;
+    this.signingKey = signingKey;
   }
 
   public static Builder builder() {
@@ -129,7 +133,8 @@ public final class AutessaClient {
    * this; you rarely need to.
    */
   public AutessaClient forFeature(String featureName) {
-    return new AutessaClient(apiKey, baseUrl, featureName, extraHeaders, timeout, retryPolicy, sleeper, http, mapper);
+    return new AutessaClient(
+        apiKey, baseUrl, featureName, extraHeaders, timeout, retryPolicy, sleeper, http, mapper, signingKey);
   }
 
   public String baseUrl() {
@@ -217,7 +222,9 @@ public final class AutessaClient {
     for (int attempt = 1; ; attempt++) {
       HttpResponse<byte[]> response;
       try {
-        response = http.send(httpRequest, HttpResponse.BodyHandlers.ofByteArray());
+        // A fresh signature (nonce, created) on every attempt: the server refuses a reused nonce.
+        HttpRequest toSend = signingKey == null ? httpRequest : signed(httpRequest, body);
+        response = http.send(toSend, HttpResponse.BodyHandlers.ofByteArray());
       } catch (java.net.http.HttpTimeoutException e) {
         if (attempt < maxAttempts) {
           sleeper.sleep(retryPolicy.backoff(attempt, null));
@@ -249,6 +256,24 @@ public final class AutessaClient {
       }
       throw ErrorNormalizer.normalize(status, apiResponse.body(), apiResponse.requestId(), retryAfter, mapper, request.path());
     }
+  }
+
+  /** {@code request} plus the four signature headers, over the exact bytes it sends. */
+  private HttpRequest signed(HttpRequest request, byte[] body) {
+    URI uri = request.uri();
+    String authority = uri.getPort() == -1 ? uri.getHost() : uri.getHost() + ":" + uri.getPort();
+    Map<String, String> sig;
+    try {
+      sig =
+          signingKey.signRequest(
+              request.method(), authority, uri.getRawPath(), uri.getRawQuery() == null ? "" : uri.getRawQuery(), body);
+    } catch (RuntimeException e) {
+      throw new AutessaException(
+          0, "SIGNING_FAILED", "Could not sign the request: " + e.getMessage(), null, null, null, e);
+    }
+    HttpRequest.Builder b = HttpRequest.newBuilder(request, (name, value) -> true);
+    sig.forEach(b::setHeader);
+    return b.build();
   }
 
   private HttpRequest buildHttpRequest(
@@ -367,6 +392,8 @@ public final class AutessaClient {
     private HttpClient httpClient;
     private ObjectMapper mapper;
     private Function<String, String> env = System::getenv;
+    private com.autessa.core.signing.RequestSigningKey requestSigningKey;
+    private String requestSigningKeyText;
 
     /** Your key ({@code keyId:secret}) or a temporary credential. Default: env {@code AUTESSA_API_KEY}. */
     public Builder apiKey(String apiKey) {
@@ -430,6 +457,25 @@ public final class AutessaClient {
       return this;
     }
 
+    /**
+     * Signs every request with this {@code sig-b1} key (RFC 9421, Autessa Identity "Request signatures"). Default:
+     * env {@code AUTESSA_REQUEST_SIGNING_KEY}. Unset, requests are sent exactly as before. Register the key's public
+     * key for your API key first ({@code autessa api-keys signing-key}). Needs {@code
+     * org.bouncycastle:bcprov-jdk18on} on the class path.
+     */
+    public Builder requestSigningKey(com.autessa.core.signing.RequestSigningKey key) {
+      this.requestSigningKey = Objects.requireNonNull(key, "key");
+      this.requestSigningKeyText = null;
+      return this;
+    }
+
+    /** {@link #requestSigningKey(com.autessa.core.signing.RequestSigningKey)} from the key's JSON or a file path. */
+    public Builder requestSigningKey(String jsonOrPath) {
+      this.requestSigningKeyText = Objects.requireNonNull(jsonOrPath, "jsonOrPath");
+      this.requestSigningKey = null;
+      return this;
+    }
+
     /** Where to read environment variables from. Default {@link System#getenv(String)}. */
     public Builder environment(Function<String, String> env) {
       this.env = Objects.requireNonNull(env, "env");
@@ -463,8 +509,28 @@ public final class AutessaClient {
         }
         http = hb.build();
       }
+      com.autessa.core.signing.RequestSigningKey signer = requestSigningKey;
+      if (signer == null) {
+        String text = firstNonBlank(requestSigningKeyText, env.apply(com.autessa.core.signing.RequestSigningKey.ENV));
+        if (text != null) {
+          try {
+            signer = com.autessa.core.signing.RequestSigningKey.load(text);
+          } catch (IllegalArgumentException | IllegalStateException e) {
+            // Names the problem, never the key.
+            throw new AutessaException(
+                0,
+                "INVALID_SIGNING_KEY",
+                "The request signing key could not be loaded: " + e.getMessage(),
+                null,
+                null,
+                null,
+                e);
+          }
+        }
+      }
       return new AutessaClient(
-          key, url, feature, ExtraHeaders.resolve(env, headers), timeout, retryPolicy, sleeper, http, mapper != null ? mapper : Json.newMapper());
+          key, url, feature, ExtraHeaders.resolve(env, headers), timeout, retryPolicy, sleeper, http,
+          mapper != null ? mapper : Json.newMapper(), signer);
     }
 
     private static String firstNonBlank(String... values) {

@@ -44,7 +44,8 @@ import java.util.List;
  */
 public final class DiffPrinter {
 
-  private static final List<String> LEVELS = List.of("VIEW", "USE", "EDIT", "ADMIN");
+  /** Narrowest first. REVEAL (a secret's value seen, not only used) ranks above the rest. */
+  private static final List<String> LEVELS = List.of("VIEW", "USE", "EDIT", "ADMIN", "REVEAL");
 
   private DiffPrinter() {}
 
@@ -256,7 +257,7 @@ public final class DiffPrinter {
 
   /**
    * True when a change gives someone access they did not have. The server says so in {@code widens}; when a
-   * server leaves it out, access levels are compared here (VIEW &lt; USE &lt; EDIT &lt; ADMIN).
+   * server leaves it out, access levels are compared here (VIEW &lt; USE &lt; EDIT &lt; ADMIN &lt; REVEAL).
    */
   public static boolean widens(Change ch) {
     PermissionDelta p = ch.getPermission();

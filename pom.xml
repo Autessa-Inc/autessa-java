@@ -21,7 +21,7 @@
 
   <groupId>com.autessa</groupId>
   <artifactId>autessa-java-parent</artifactId>
-  <version>0.4.0</version>
+  <version>0.4.1</version>
   <packaging>pom</packaging>
 
   <name>Autessa for Java</name>
@@ -85,6 +85,8 @@
     <json-schema-validator.version>1.5.8</json-schema-validator.version>
     <!-- autessa-cards' CheckoutFiller only, and optional there. -->
     <playwright.version>1.66.0</playwright.version>
+    <!-- autessa-core's signed requests only (ML-DSA-44 and P-256), and optional there. -->
+    <bouncycastle.version>1.87</bouncycastle.version>
     <maven.version>3.9.9</maven.version>
     <maven-plugin-tools.version>3.15.1</maven-plugin-tools.version>
     <!-- Build time only (the starter's autessa.* property metadata); the JSON it writes is the same for Boot 3 and 4. -->
@@ -106,6 +108,11 @@
         <version>${junit.version}</version>
         <type>pom</type>
         <scope>import</scope>
+      </dependency>
+      <dependency>
+        <groupId>org.bouncycastle</groupId>
+        <artifactId>bcprov-jdk18on</artifactId>
+        <version>${bouncycastle.version}</version>
       </dependency>
       <dependency>
         <groupId>com.microsoft.playwright</groupId>

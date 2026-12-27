@@ -240,24 +240,6 @@ class TeamTest {
         e.problems().toString());
   }
 
-  private static final String WORK_QUEUE_REFUSAL = "A grant names work queue \"q_jobs\". Work queues have no sharing: "
-      + "anyone in the company may add work to one, and each item runs as the person who added it, so grant USE on the "
-      + "tools its items run instead.";
-
-  @Test
-  void workQueueGrantsAreRefusedAtBuildAndInAutessaYaml() throws Exception {
-    Project p = Project.create("q");
-    WorkQueue q = p.workQueue("q_jobs");
-    p.grant("g_jobs").company().on(q).level(Grant.Level.USE);
-    assertTrue(problems(p, dir).contains(WORK_QUEUE_REFUSAL), problems(p, dir));
-    ObjectNode doc = Project.create("y").toManifest();
-    doc.withObject("/resources").set("workQueues", json("[{\"logicalId\":\"q_jobs\",\"name\":\"q_jobs\"}]"));
-    doc.withObject("/permissions").set("grants",
-        json("[{\"resource\":\"q_jobs\",\"principal\":{\"type\":\"COMPANY\"},\"level\":\"USE\"}]"));
-    ManifestValidationException e = assertThrows(ManifestValidationException.class, () -> new ManifestBuilder(dir).build(doc));
-    assertTrue(e.problems().contains(WORK_QUEUE_REFUSAL), e.problems().toString());
-  }
-
   private JsonNode app(App.Capability... capabilities) throws Exception {
     java.nio.file.Files.createDirectories(dir.resolve("apps/portal"));
     java.nio.file.Files.writeString(dir.resolve("apps/portal/index.html"), "<html></html>");

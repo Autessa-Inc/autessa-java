@@ -31,6 +31,11 @@ import java.util.Objects;
  * <pre>{@code
  * project.content("library").table(prompts).key("prompt_key").source("prompts.json")
  *     .column("body", ContentPolicy.UPDATE_UNLESS_EDITED);
+ *
+ * // A rule a later deploy adds arrives switched off, for the tenant to turn on.
+ * project.content("rules").table(rules).key("code").source("rules.json")
+ *     .column("enabled", ContentPolicy.ADD)
+ *     .whenAddedLater("enabled", false).whenAddedLater("review_state", "NEW");
  * }</pre>
  */
 public final class Content extends Construct {
@@ -41,6 +46,7 @@ public final class Content extends Construct {
   private final Map<String, ContentPolicy> columns = new LinkedHashMap<>();
   private String source;
   private final List<Map<String, Object>> rows = new ArrayList<>();
+  private final Map<String, Object> whenAddedLater = new LinkedHashMap<>();
 
   Content(String logicalId) {
     super(logicalId);
@@ -87,6 +93,22 @@ public final class Content extends Construct {
     return this;
   }
 
+  /**
+   * A value written instead of the shipped one when a deploy adds a row to a tenant that already has this content, such
+   * as {@code enabled = false} so a new rule arrives switched off. A first deploy writes the shipped values. A column the
+   * rows also have takes policy {@link ContentPolicy#ADD}; one only named here needs no policy.
+   */
+  public Content whenAddedLater(String column, Object value) {
+    whenAddedLater.put(Objects.requireNonNull(column, "column"), value);
+    return this;
+  }
+
+  /** Several {@link #whenAddedLater(String, Object)} values at once. */
+  public Content whenAddedLater(Map<String, ?> values) {
+    values.forEach(this::whenAddedLater);
+    return this;
+  }
+
   @Override
   protected ObjectNode toManifest(ObjectMapper m) {
     String where = "Content " + logicalId();
@@ -102,6 +124,19 @@ public final class Content extends Construct {
     if (columns.containsKey(key)) {
       throw new IllegalArgumentException(where + ": the key column " + key + " never changes, so it takes no policy");
     }
+    // Rows in a source file aren't read here; the deploy preview checks those.
+    java.util.Set<String> shipped = new java.util.HashSet<>();
+    rows.forEach(r -> shipped.addAll(r.keySet()));
+    for (String column : whenAddedLater.keySet()) {
+      if (column.equals(key)) {
+        throw new IllegalArgumentException(where + ": whenAddedLater can't set the key column \"" + key + "\"; it never changes.");
+      }
+      ContentPolicy p = columns.getOrDefault(column, policy == null ? ContentPolicy.OFFER : policy);
+      if (shipped.contains(column) && p != ContentPolicy.ADD) {
+        throw new IllegalArgumentException(where + ": whenAddedLater sets \"" + column + "\", whose policy is " + p
+            + ". A column the rows also have takes policy ADD.");
+      }
+    }
     ObjectNode n = m.createObjectNode();
     n.put("logicalId", logicalId());
     n.put("table", table.logicalId());
@@ -113,6 +148,7 @@ public final class Content extends Construct {
     } else {
       n.set("rows", m.valueToTree(rows));
     }
+    putIfSet(n, "whenAddedLater", whenAddedLater.isEmpty() ? null : whenAddedLater, m);
     return n;
   }
 }
