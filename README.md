@@ -29,7 +29,7 @@ The official Java SDK for Autessa, the enterprise platform for building, securin
     <dependency>
       <groupId>com.autessa</groupId>
       <artifactId>autessa-bom</artifactId>
-      <version>0.4.1</version>
+      <version>0.4.2</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>
@@ -43,7 +43,7 @@ The official Java SDK for Autessa, the enterprise platform for building, securin
 </dependencies>
 ```
 
-For every feature in one dependency, use `autessa-sdk` instead of `autessa-firewall`. Gradle: `implementation(platform("com.autessa:autessa-bom:0.4.1"))`, then `implementation("com.autessa:autessa-firewall")` or `implementation("com.autessa:autessa-sdk")`.
+For every feature in one dependency, use `autessa-sdk` instead of `autessa-firewall`. Gradle: `implementation(platform("com.autessa:autessa-bom:0.4.2"))`, then `implementation("com.autessa:autessa-firewall")` or `implementation("com.autessa:autessa-sdk")`.
 
 **2. Set your key.** A developer key from [Get a free API key](https://builder.autessa.com/get-api-key) works for the firewall. See [Keys](#keys) for the others.
 
@@ -1466,7 +1466,7 @@ More in the [autessa-core README](autessa-core/README.md).
 
 #### What it is
 
-`com.autessa:autessa-bom` is a BOM (bill of materials): a Maven `pom` that pins every Autessa artifact to one version, so you import it once and add the libraries without versions. It covers `autessa-core`, every feature library, `autessa-sdk`, `autessa-cdk`, `autessa-cdk-maven-plugin` and `autessa-spring-boot-starter`. The Gradle plugin is not in the BOM: apply it with `id("com.autessa.cdk") version "0.4.1"` from the Gradle Plugin Portal. `com.autessa:autessa-sdk` is one dependency that brings in `autessa-core` and all ten feature libraries.
+`com.autessa:autessa-bom` is a BOM (bill of materials): a Maven `pom` that pins every Autessa artifact to one version, so you import it once and add the libraries without versions. It covers `autessa-core`, every feature library, `autessa-sdk`, `autessa-cdk`, `autessa-cdk-maven-plugin` and `autessa-spring-boot-starter`. The Gradle plugin is not in the BOM: apply it with `id("com.autessa.cdk") version "0.4.2"` from the Gradle Plugin Portal. `com.autessa:autessa-sdk` is one dependency that brings in `autessa-core` and all ten feature libraries.
 
 #### What you build with it
 
@@ -1485,7 +1485,7 @@ More in the [autessa-core README](autessa-core/README.md).
 | Build tool | Import the BOM | Add a library |
 |---|---|---|
 | Maven | `<dependency>` with `autessa-bom`, `<type>pom</type>`, `<scope>import</scope>` in `<dependencyManagement>` (see [Quickstart](#quickstart)) | `<artifactId>autessa-firewall</artifactId>` with no version |
-| Gradle | `implementation(platform("com.autessa:autessa-bom:0.4.1"))` | `implementation("com.autessa:autessa-firewall")` |
+| Gradle | `implementation(platform("com.autessa:autessa-bom:0.4.2"))` | `implementation("com.autessa:autessa-firewall")` |
 
 #### What you get back
 
@@ -1508,7 +1508,7 @@ With `autessa-sdk`, each feature still needs its own kind of key (see [Keys](#ke
     <dependency>
       <groupId>com.autessa</groupId>
       <artifactId>autessa-bom</artifactId>
-      <version>0.4.1</version>
+      <version>0.4.2</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>
@@ -1824,7 +1824,7 @@ Without it, every environment is built by hand in the Autessa web app: click the
 Start a new project from the agent template (it writes a Maven project; Gradle: `gradle autessaInit -Pautessa.template=agent -Pautessa.name=order-helper` writes a Gradle one):
 
 ```bash
-mvn com.autessa:autessa-cdk-maven-plugin:0.4.1:init -Dautessa.template=agent -Dautessa.name=order-helper
+mvn com.autessa:autessa-cdk-maven-plugin:0.4.2:init -Dautessa.template=agent -Dautessa.name=order-helper
 ```
 
 Or add the CDK to an existing build. Maven:
@@ -1834,7 +1834,7 @@ Or add the CDK to an existing build. Maven:
   <dependency>
     <groupId>com.autessa</groupId>
     <artifactId>autessa-cdk</artifactId>
-    <version>0.4.1</version>
+    <version>0.4.2</version>
   </dependency>
 </dependencies>
 <build>
@@ -1842,7 +1842,7 @@ Or add the CDK to an existing build. Maven:
     <plugin>
       <groupId>com.autessa</groupId>
       <artifactId>autessa-cdk-maven-plugin</artifactId>
-      <version>0.4.1</version>
+      <version>0.4.2</version>
     </plugin>
   </plugins>
 </build>
@@ -1853,11 +1853,11 @@ Gradle (`build.gradle.kts`):
 ```kotlin
 plugins {
     java
-    id("com.autessa.cdk") version "0.4.1"
+    id("com.autessa.cdk") version "0.4.2"
 }
 
 dependencies {
-    implementation("com.autessa:autessa-cdk:0.4.1")
+    implementation("com.autessa:autessa-cdk:0.4.2")
 }
 
 autessa {
@@ -1918,6 +1918,7 @@ Every construct (one declared resource) is created from the `Project` with a **l
 | `UpgradeStep` | A change to a tenant's existing data that runs once, after the deploy. Steps run in the order you declare them | `p.upgradeStep("fill-status").tool(fillStatus)`. The tool is called a page at a time with `stepId` and `cursor`, and returns `{done: true}` or the next `cursor`. `.background()` (queues don't wait for it), `.newTenants()` (run on a first deploy too), `.required()` (the project's queues take no new work until it is done) |
 | `LiveCount` | Counts of a table's rows, kept current as rows change. Aggregate calls that count by these columns answer from it | `p.liveCount("by-status").table(files).columns("batch", "status")`; `.only(column, values)` for a column with many values. At most 10 per table |
 | `ChangeLog` | Keeps every change to some columns of a table: old and new value, who and when. Entries can't be edited or deleted | `p.changeLog("history").table(files).columns("status")`. One per table |
+| `Archive` | Copies an append-only table, or a change log, into an analytics table as rows are added, then keeps `hotDays` days queryable and archives older days for `archiveYears` years under a storage lock. Masked columns are never copied | `p.archive("audit").table(events).analyticsTable(eventsArchive).hotDays(90).archiveYears(7).lock(Archive.Lock.COMPLIANCE)` (or `.changeLog(history)`; the analytics table is partitioned by DAY of `created_at`, or `at` for a change log). One per analytics table |
 | `BucketFeed` | What to do with files that arrive in a bucket the company connects | `p.bucketFeed("buckets").queue(intake).tool(takeIn).connectionTools(manageBuckets)`. `.checkEveryMinutes(n)`, `.fullCheckEveryHours(n)` |
 | `Check` | A tool that runs again and again to find and fix stuck work, never two runs at once | `p.check("stuck").queue(checks).tool(findStuck).everySeconds(20)` |
 | `UploadTable` | A table files are uploaded into | `p.uploadTable("incoming").table(files).handOver(intake, takeIn)`: an upload's rows reach the tool in the same transaction. `.uploadKeysOnly()`, `.ownEvents()`, `.uploadKeys(staff, keysRole)`: the company's upload keys for this table, made from the project's apps by people with `staff`, acting under `keysRole` (only `<table>_WRITE` on this table, held by nobody) |
@@ -2003,7 +2004,7 @@ Deploy keys look like `autessa_deploy:<keyId>:<secret>` and are sent as they are
 | publish | `autessa-cdk:publish` | `autessaPublish` | Publishes what the stage has deployed to the Marketplace, as the listing in `autessa.listing.yaml`: created the first time, then a new version each time. One stage, not a fanout group | `stage`, `listingVersion=1.2.0` (default 1.0.0, then the next patch), `changelog`, `release=draft` (default), `company` or `review`, `notes` (for the reviewers) |
 | pull | `autessa-cdk:pull` | `autessaPull` | Exports a tenant into `autessa.yaml` (or `autessa.pulled.yaml` when one exists) plus tool sources and app files | `stage`, `resources=a,b` (logical ids or kinds; what they depend on comes too), `force` |
 
-Maven options are `-Dautessa.<option>`, Gradle options `-Pautessa.<option>`. Every goal and task also takes `stage` (required except for `build`, `test`, `dev`, `chat` and `init`), `projectClass`, `stagesFile` (default `autessa.stages.yaml`), `baseUrl` (default `AUTESSA_BASE_URL`, else `https://api.autessa.com`), and in Maven `projectDir` and `skip`. You can also set them in the Maven plugin's `<configuration>` or the Gradle `autessa { }` block. Before the plugin is declared in your `pom.xml`, use the full coordinates: `mvn com.autessa:autessa-cdk-maven-plugin:0.4.1:<goal>`.
+Maven options are `-Dautessa.<option>`, Gradle options `-Pautessa.<option>`. Every goal and task also takes `stage` (required except for `build`, `test`, `dev`, `chat` and `init`), `projectClass`, `stagesFile` (default `autessa.stages.yaml`), `baseUrl` (default `AUTESSA_BASE_URL`, else `https://api.autessa.com`), and in Maven `projectDir` and `skip`. You can also set them in the Maven plugin's `<configuration>` or the Gradle `autessa { }` block. Before the plugin is declared in your `pom.xml`, use the full coordinates: `mvn com.autessa:autessa-cdk-maven-plugin:0.4.2:<goal>`.
 
 Each deploy and rollback is recorded on the tenant's Deployments page with its source: `GITHUB_ACTION` in a GitHub Actions run (with the repo, ref, commit, actor and run link), else `CLI`. A program can say `API` with `AutessaCommands.builder().source(DeploySource.API)`.
 
@@ -2075,7 +2076,7 @@ try (Harness h = Harness.of(commands.harnessInput(null))) {
 ### Agents in code and chat
 
 ```bash
-mvn com.autessa:autessa-cdk-maven-plugin:0.4.1:init -Dautessa.template=agent -Dautessa.name=order-helper
+mvn com.autessa:autessa-cdk-maven-plugin:0.4.2:init -Dautessa.template=agent -Dautessa.name=order-helper
 cd order-helper
 mvn autessa-cdk:test                                  # offline: the model is stubbed
 mvn autessa-cdk:chat -Dautessa.agent=OrderHelper      # Autessa answers as it would the deployed agent; tools run here
@@ -2396,7 +2397,7 @@ Every Autessa SDK and integration connects to the Autessa platform with an Autes
 | Python | `pip install autessa-cdk` | `autessa-cdk diff --stage dev`, then `autessa-cdk deploy --stage dev` |
 | TypeScript | `npm install @autessa/cdk` | `npx autessa-cdk diff --stage dev`, then `npx autessa-cdk deploy --stage dev` |
 | Java (Maven) | `com.autessa:autessa-cdk` and the plugin `com.autessa:autessa-cdk-maven-plugin` | `mvn autessa-cdk:diff -Dautessa.stage=dev`, then `mvn autessa-cdk:deploy -Dautessa.stage=dev` |
-| Java (Gradle) | `id("com.autessa.cdk") version "0.4.1"` and `com.autessa:autessa-cdk` | `gradle autessaDiff -Pautessa.stage=dev`, then `gradle autessaDeploy -Pautessa.stage=dev` |
+| Java (Gradle) | `id("com.autessa.cdk") version "0.4.2"` and `com.autessa:autessa-cdk` | `gradle autessaDiff -Pautessa.stage=dev`, then `gradle autessaDeploy -Pautessa.stage=dev` |
 
 Docs per language: [Python](https://github.com/Autessa-Inc/autessa-python/tree/main/packages/autessa-cdk), [TypeScript](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/cdk), [Java](https://github.com/Autessa-Inc/autessa-java/tree/main/autessa-cdk). A complete project to start from: [autessa-cdk-sample](https://github.com/Autessa-Inc/autessa-cdk-sample). In CI: [autessa-deploy-action](https://github.com/Autessa-Inc/autessa-deploy-action) for TypeScript and Java projects; for Python, run `autessa-cdk diff --stage dev`, then `autessa-cdk deploy --stage dev --yes` in your workflow (`--yes` because CI has no terminal to confirm the deploy in).
 

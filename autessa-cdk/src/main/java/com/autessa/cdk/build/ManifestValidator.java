@@ -93,7 +93,7 @@ public final class ManifestValidator {
         "/resources/appKeys", "/resources/workQueues", "/resources/content", "/resources/upgradeSteps",
         "/resources/liveCounts", "/resources/changeLogs", "/resources/bucketFeeds", "/resources/checks",
         "/resources/uploadTables", "/resources/notifyTargets", "/resources/metrics", "/resources/alarms",
-        "/apps", "/permissions/roles", "/permissions/teams"}) {
+        "/resources/archives", "/apps", "/permissions/roles", "/permissions/teams"}) {
       for (JsonNode n : iter(m.at(list))) {
         String id = n.path("logicalId").asText(null);
         if (id != null && !seen.add(id)) {
@@ -154,6 +154,17 @@ public final class ManifestValidator {
         if (!used.add(e.path("table").asText())) {
           out.add("table '" + e.path("table").asText() + "' is in " + kind + " twice");
         }
+      }
+    }
+    Set<String> changeLogs = ids(m.at("/resources/changeLogs"));
+    Set<String> archivedInto = new HashSet<>();
+    for (JsonNode a : iter(m.at("/resources/archives"))) {
+      String id = "archive " + a.path("logicalId").asText();
+      ref(out, tables, a.at("/source/table"), id, "table");
+      ref(out, changeLogs, a.at("/source/changeLog"), id, "change log");
+      ref(out, tables, a.get("analyticsTable"), id, "table");
+      if (!archivedInto.add(a.path("analyticsTable").asText())) {
+        out.add("table '" + a.path("analyticsTable").asText() + "' is in archives twice");
       }
     }
     Set<String> roleOnly = new HashSet<>();
@@ -241,7 +252,7 @@ public final class ManifestValidator {
 
   /** Resource kinds that have no sharing, so no grant may name them. */
   private static final List<String> UNSHARED_KINDS = List.of("content", "upgradeSteps", "liveCounts", "changeLogs",
-      "bucketFeeds", "checks", "uploadTables", "notifyTargets", "metrics", "alarms");
+      "bucketFeeds", "checks", "uploadTables", "notifyTargets", "metrics", "alarms", "archives");
   private static final String SECRET_GRANT_LEVELS = "Secrets are shared for use: give USE, or REVEAL on a secret marked "
       + "revealable. Manage a secret in Autessa.";
   private static final String APP_KEY_GRANT_LEVELS = "App keys are use-only: give USE. Nobody can view, rotate or widen "

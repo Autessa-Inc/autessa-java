@@ -178,6 +178,14 @@ public final class Project {
     return add(new ChangeLog(logicalId));
   }
 
+  /**
+   * A table (append-only) or a change log copied into an analytics table as rows are added, kept hot for some days and
+   * archived for years under a storage lock.
+   */
+  public Archive archive(String logicalId) {
+    return add(new Archive(logicalId));
+  }
+
   /** What to do with files that arrive in a bucket the company connects. */
   public BucketFeed bucketFeed(String logicalId) {
     return add(new BucketFeed(logicalId));
@@ -498,6 +506,9 @@ public final class Project {
     }
     if (c instanceof ChangeLog) {
       return "changeLogs";
+    }
+    if (c instanceof Archive) {
+      return "archives";
     }
     if (c instanceof BucketFeed) {
       return "bucketFeeds";

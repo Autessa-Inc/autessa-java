@@ -10,7 +10,7 @@ Search your Autessa tables and Drive, and get back hits in one simple shape you 
 <dependency>
   <groupId>com.autessa</groupId>
   <artifactId>autessa-rag</artifactId>
-  <version>0.4.1</version>
+  <version>0.4.2</version>
 </dependency>
 ```
 
