@@ -19,175 +19,70 @@ package com.autessa.firewall;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.autessa.core.testing.MockAutessaServer;
-import com.autessa.generated.model.ToolDefinitionDto;
-import java.util.ArrayList;
+import com.autessa.generated.model.FirewallToolDefinition;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 
 /**
- * Decision x phase table for the core SDK: what {@link Firewall#stops} and the other decision helpers say
- * for each inspect response, at each phase, through the real {@code check*} call against a mock server.
+ * What the helpers say about every action at every phase, for a verdict without {@code instructions}, through the real
+ * {@code check*} call against a mock server.
  */
 class FirewallDecisionTableTest {
 
-  // Columns: phase, action, enforced, outcome, helpers.
-  //   outcome: STOPS:stops() when Firewall.stops(..) / InspectResult.stops() is true, else PROCEEDS.
-  //   helpers: the helpers that answer true / non-empty, in this order: blocked, needsChallenge,
-  //            needsApproval, redacted (redactedText != null), withheld=<withheldToolNames>,
-  //            shouldWithhold(export). The last two are only read on TOOL_DEFINITIONS rows, with the tools
-  //            crm/lookup and crm/export. "-" means none.
-  //   An optional sixth column is extra JSON merged into the response (redactedText, billingStop, withheldTools).
-  private static final List<Row> TABLE = List.of(
-      // ---- USER_INPUT
-      row("USER_INPUT", "ALLOW", true, "PROCEEDS", "-"),
-      row("USER_INPUT", "ALLOW", false, "PROCEEDS", "-"),
-      row("USER_INPUT", "FLAG", true, "PROCEEDS", "-"),
-      row("USER_INPUT", "FLAG", false, "PROCEEDS", "-"),
-      row("USER_INPUT", "CHALLENGE", true, "STOPS:stops()", "needsChallenge"),
-      row("USER_INPUT", "CHALLENGE", false, "PROCEEDS", "-"),
-      row("USER_INPUT", "REQUIRE_APPROVAL", true, "STOPS:stops()", "blocked"),
-      row("USER_INPUT", "REQUIRE_APPROVAL", false, "PROCEEDS", "-"),
-      row("USER_INPUT", "BLOCK", true, "STOPS:stops()", "blocked"),
-      row("USER_INPUT", "BLOCK", false, "PROCEEDS", "-"),
-      row("USER_INPUT", "SOMETHING_NEW", true, "STOPS:stops()", "blocked"),
-      row("USER_INPUT", "SOMETHING_NEW", false, "PROCEEDS", "-"),
-      row("USER_INPUT", "ALLOW", true, "PROCEEDS", "-", "\"billingStop\":{\"reason\":\"OUT_OF_POINTS\",\"message\":\"Out of points\"}"),
-      // ---- TOOL_CALL
-      row("TOOL_CALL", "ALLOW", true, "PROCEEDS", "-"),
-      row("TOOL_CALL", "ALLOW", false, "PROCEEDS", "-"),
-      row("TOOL_CALL", "FLAG", true, "PROCEEDS", "-"),
-      row("TOOL_CALL", "FLAG", false, "PROCEEDS", "-"),
-      row("TOOL_CALL", "CHALLENGE", true, "STOPS:stops()", "needsChallenge"),
-      row("TOOL_CALL", "CHALLENGE", false, "PROCEEDS", "-"),
-      row("TOOL_CALL", "REQUIRE_APPROVAL", true, "STOPS:stops()", "needsApproval"),
-      row("TOOL_CALL", "REQUIRE_APPROVAL", false, "PROCEEDS", "-"),
-      row("TOOL_CALL", "BLOCK", true, "STOPS:stops()", "blocked"),
-      row("TOOL_CALL", "BLOCK", false, "PROCEEDS", "-"),
-      row("TOOL_CALL", "SOMETHING_NEW", true, "STOPS:stops()", "blocked"),
-      row("TOOL_CALL", "SOMETHING_NEW", false, "PROCEEDS", "-"),
-      // ---- TOOL_RESULT
-      row("TOOL_RESULT", "ALLOW", true, "PROCEEDS", "-"),
-      row("TOOL_RESULT", "ALLOW", false, "PROCEEDS", "-"),
-      row("TOOL_RESULT", "FLAG", true, "PROCEEDS", "-"),
-      row("TOOL_RESULT", "FLAG", false, "PROCEEDS", "-"),
-      row("TOOL_RESULT", "CHALLENGE", true, "STOPS:stops()", "blocked"),
-      row("TOOL_RESULT", "CHALLENGE", false, "PROCEEDS", "-"),
-      row("TOOL_RESULT", "REQUIRE_APPROVAL", true, "STOPS:stops()", "blocked"),
-      row("TOOL_RESULT", "REQUIRE_APPROVAL", false, "PROCEEDS", "-"),
-      row("TOOL_RESULT", "BLOCK", true, "STOPS:stops()", "blocked"),
-      row("TOOL_RESULT", "BLOCK", false, "PROCEEDS", "-"),
-      row("TOOL_RESULT", "SOMETHING_NEW", true, "STOPS:stops()", "blocked"),
-      row("TOOL_RESULT", "SOMETHING_NEW", false, "PROCEEDS", "-"),
-      // ---- FINAL_RESPONSE
-      row("FINAL_RESPONSE", "ALLOW", true, "PROCEEDS", "-"),
-      row("FINAL_RESPONSE", "ALLOW", false, "PROCEEDS", "-"),
-      row("FINAL_RESPONSE", "FLAG", true, "PROCEEDS", "-"),
-      row("FINAL_RESPONSE", "FLAG", false, "PROCEEDS", "-"),
-      row("FINAL_RESPONSE", "CHALLENGE", true, "STOPS:stops()", "blocked"),
-      row("FINAL_RESPONSE", "CHALLENGE", false, "PROCEEDS", "-"),
-      row("FINAL_RESPONSE", "REQUIRE_APPROVAL", true, "STOPS:stops()", "blocked"),
-      row("FINAL_RESPONSE", "REQUIRE_APPROVAL", false, "PROCEEDS", "-"),
-      row("FINAL_RESPONSE", "BLOCK", true, "STOPS:stops()", "blocked"),
-      row("FINAL_RESPONSE", "BLOCK", false, "PROCEEDS", "-"),
-      row("FINAL_RESPONSE", "SOMETHING_NEW", true, "STOPS:stops()", "blocked"),
-      row("FINAL_RESPONSE", "SOMETHING_NEW", false, "PROCEEDS", "-"),
-      row("FINAL_RESPONSE", "ALLOW", true, "PROCEEDS", "redacted", "\"redactedText\":\"Card [CREDIT_CARD]\""),
-      // redactedText(..) returns the masked text in monitor mode too; its javadoc says not to substitute it then.
-      row("FINAL_RESPONSE", "ALLOW", false, "PROCEEDS", "redacted", "\"redactedText\":\"Card [CREDIT_CARD]\""),
-      // ---- TOOL_DEFINITIONS (no findings, no withheldTools unless the row adds them)
-      row("TOOL_DEFINITIONS", "ALLOW", true, "PROCEEDS", "-"),
-      row("TOOL_DEFINITIONS", "ALLOW", false, "PROCEEDS", "-"),
-      row("TOOL_DEFINITIONS", "FLAG", true, "PROCEEDS", "-"),
-      row("TOOL_DEFINITIONS", "FLAG", false, "PROCEEDS", "-"),
-      row("TOOL_DEFINITIONS", "CHALLENGE", true, "STOPS:stops()", "blocked withheld=lookup,export shouldWithhold(export)"),
-      row("TOOL_DEFINITIONS", "CHALLENGE", false, "PROCEEDS", "-"),
-      row("TOOL_DEFINITIONS", "REQUIRE_APPROVAL", true, "STOPS:stops()", "blocked withheld=lookup,export shouldWithhold(export)"),
-      row("TOOL_DEFINITIONS", "REQUIRE_APPROVAL", false, "PROCEEDS", "-"),
-      row("TOOL_DEFINITIONS", "BLOCK", true, "STOPS:stops()", "blocked withheld=lookup,export shouldWithhold(export)"),
-      row("TOOL_DEFINITIONS", "BLOCK", false, "PROCEEDS", "-"),
-      row("TOOL_DEFINITIONS", "SOMETHING_NEW", true, "STOPS:stops()", "blocked withheld=lookup,export shouldWithhold(export)"),
-      row("TOOL_DEFINITIONS", "SOMETHING_NEW", false, "PROCEEDS", "-"),
-      // Withholding one tool (enforced only). The turn goes on without it.
-      row("TOOL_DEFINITIONS", "FLAG", true, "STOPS:stops()", "blocked withheld=export shouldWithhold(export)", "\"withheldTools\":[\"crm/export\"]"),
-      row("TOOL_DEFINITIONS", "FLAG", false, "PROCEEDS", "-", "\"withheldTools\":[\"crm/export\"]"),
-      // ---- VOICE
-      row("VOICE", "ALLOW", true, "PROCEEDS", "-"),
-      row("VOICE", "ALLOW", false, "PROCEEDS", "-"),
-      row("VOICE", "FLAG", true, "PROCEEDS", "-"),
-      row("VOICE", "FLAG", false, "PROCEEDS", "-"),
-      row("VOICE", "CHALLENGE", true, "PROCEEDS", "-"),
-      row("VOICE", "CHALLENGE", false, "PROCEEDS", "-"),
-      row("VOICE", "REQUIRE_APPROVAL", true, "PROCEEDS", "-"),
-      row("VOICE", "REQUIRE_APPROVAL", false, "PROCEEDS", "-"),
-      row("VOICE", "BLOCK", true, "PROCEEDS", "-"),
-      row("VOICE", "BLOCK", false, "PROCEEDS", "-"),
-      row("VOICE", "SOMETHING_NEW", true, "PROCEEDS", "-"),
-      row("VOICE", "SOMETHING_NEW", false, "PROCEEDS", "-"));
-
-  private static final List<ToolDefinitionDto> TOOLS = List.of(
+  private static final List<String> PHASES =
+      List.of("USER_INPUT", "TOOL_CALL", "TOOL_RESULT", "FINAL_RESPONSE", "TOOL_DEFINITIONS", "VOICE");
+  private static final List<String> ACTIONS =
+      List.of("ALLOW", "MONITOR", "REDACT", "VERIFY_FIRST", "WAIT_FOR_APPROVAL", "BLOCK", "SOMETHING_NEW", "FLAG", "CHALLENGE");
+  private static final List<FirewallToolDefinition> TOOLS = List.of(
       Firewall.toolDefinition("crm", "lookup", "Look up a customer", Map.of("type", "object")),
       Firewall.toolDefinition("crm", "export", "Export every record", Map.of("type", "object")));
 
   @TestFactory
-  Stream<DynamicTest> decisionByPhase() {
-    return TABLE.stream().map(row -> DynamicTest.dynamicTest(row.toString(), () -> check(row)));
+  Stream<DynamicTest> enforcedOnlyAllowAndMonitorGoOnExceptForAVoice() {
+    return PHASES.stream().flatMap(phase -> ACTIONS.stream().map(action -> DynamicTest.dynamicTest(phase + " " + action, () -> {
+      boolean stops = !Set.of("ALLOW", "MONITOR").contains(action) && !phase.equals("VOICE");
+      InspectResult r = check(phase, "{\"action\":\"" + action + "\",\"enforced\":true}");
+      assertEquals(stops, r.stops());
+      assertEquals(stops, Firewall.stops(r));
+      if (phase.equals("TOOL_DEFINITIONS")) {
+        assertEquals(stops ? Set.of("lookup", "export") : Set.of(), Firewall.withheldToolNames(r, TOOLS));
+      }
+    })));
   }
 
-  private static void check(Row row) {
+  @TestFactory
+  Stream<DynamicTest> recordedOnlyEveryActionThisVersionKnowsGoesOn() {
+    return PHASES.stream().flatMap(phase -> ACTIONS.subList(0, 7).stream().map(action ->
+        DynamicTest.dynamicTest(phase + " " + action, () -> {
+          InspectResult r = check(phase, "{\"action\":\"" + action + "\",\"enforced\":false,\"withheldTools\":[\"crm/export\"]}");
+          assertEquals(action.equals("SOMETHING_NEW") && !phase.equals("VOICE"), r.stops());
+        })));
+  }
+
+  private static InspectResult check(String phase, String verdict) {
     try (MockAutessaServer server = MockAutessaServer.start()) {
-      String json = "{\"action\":\"" + row.action + "\",\"enforced\":" + row.enforced
-          + (row.extra == null ? "" : "," + row.extra) + "}";
-      server.onJson("POST", "/clients/aaf/inspect", json);
-      Firewall firewall = new Firewall(server.client());
-      InspectResult r = call(firewall, row.phase);
-      assertEquals(row.phase, server.last().json().get("phase").asText(), "the check sent its own phase");
-
-      String outcome = r.stops() ? "STOPS:stops()" : "PROCEEDS";
-      assertEquals(r.stops(), Firewall.stops(r), "InspectResult.stops() and Firewall.stops agree");
-
-      List<String> helpers = new ArrayList<>();
-      if (Firewall.blocked(r)) helpers.add("blocked");
-      if (Firewall.needsChallenge(r)) helpers.add("needsChallenge");
-      if (Firewall.needsApproval(r)) helpers.add("needsApproval");
-      if (Firewall.redactedText(r) != null) helpers.add("redacted");
-      if (row.phase.equals("TOOL_DEFINITIONS")) {
-        var withheld = Firewall.withheldToolNames(r, TOOLS);
-        if (!withheld.isEmpty()) helpers.add("withheld=" + String.join(",", withheld));
-        if (Firewall.shouldWithhold(r, "crm", "export")) helpers.add("shouldWithhold(export)");
-      }
-      String observed = helpers.isEmpty() ? "-" : String.join(" ", helpers);
-
-      assertEquals(row.outcome + " | " + row.helpers, outcome + " | " + observed, row.toString());
+      server.onJson("POST", "/clients/aaf/inspect", verdict);
+      Firewall firewall = new Firewall(server.client()).withFirewallId("fw_test");
+      InspectResult r = call(firewall, phase);
+      assertEquals(phase, server.last().json().get("phase").asText(), "the check sent its own phase");
+      return r;
     }
   }
 
   private static InspectResult call(Firewall firewall, String phase) {
+    String session = "aafs1.test.signed.1.sig";
     return switch (phase) {
-      case "USER_INPUT" -> firewall.checkInput("aafs1.test.signed.1.sig", "Hello");
-      case "TOOL_CALL" -> firewall.checkToolCall("aafs1.test.signed.1.sig", "refund", Map.of("amount", 50));
-      case "TOOL_RESULT" -> firewall.checkToolResult("aafs1.test.signed.1.sig", "refund", Map.of("ok", true));
-      case "FINAL_RESPONSE" -> firewall.checkOutput("aafs1.test.signed.1.sig", "Card 4111111111111111");
-      case "TOOL_DEFINITIONS" -> firewall.checkToolDefinitions("aafs1.test.signed.1.sig", TOOLS);
-      case "VOICE" -> firewall.checkVoice("aafs1.test.signed.1.sig", new byte[] {1, 2, 3});
+      case "USER_INPUT" -> firewall.checkInput(session, "Hello");
+      case "TOOL_CALL" -> firewall.checkToolCall(session, "refund", Map.of("amount", 50));
+      case "TOOL_RESULT" -> firewall.checkToolResult(session, "refund", Map.of("ok", true));
+      case "FINAL_RESPONSE" -> firewall.checkOutput(session, "Card 4111111111111111");
+      case "TOOL_DEFINITIONS" -> firewall.checkToolDefinitions(session, TOOLS);
+      case "VOICE" -> firewall.checkVoice(session, new byte[] {1, 2, 3});
       default -> throw new IllegalArgumentException(phase);
     };
-  }
-
-  private static Row row(String phase, String action, boolean enforced, String outcome, String helpers) {
-    return new Row(phase, action, enforced, outcome, helpers, null);
-  }
-
-  private static Row row(String phase, String action, boolean enforced, String outcome, String helpers, String extra) {
-    return new Row(phase, action, enforced, outcome, helpers, extra);
-  }
-
-  private record Row(String phase, String action, boolean enforced, String outcome, String helpers, String extra) {
-    @Override
-    public String toString() {
-      return phase + " " + action + " enforced=" + enforced + (extra == null ? "" : " {" + extra + "}");
-    }
   }
 }

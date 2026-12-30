@@ -118,8 +118,8 @@ class EvalsTest {
   void simulatesAnExternalTargetAndScores() {
     server.onJson("POST", "/clients/aaf/simulations", "{\"simulationId\":\"sim_1\"}");
     server.on(
-        "GET",
-        "/clients/aaf/simulations/sim_1",
+        "POST",
+        "/clients/aaf/simulations/get",
         Response.ok("{\"simulationId\":\"sim_1\",\"status\":\"RUNNING\"}"),
         Response.ok(
             "{\"simulationId\":\"sim_1\",\"status\":\"COMPLETED\",\"target\":{\"kind\":\"EXTERNAL\"},\"scorecard\":["
@@ -129,6 +129,7 @@ class EvalsTest {
         SimulationTarget.external("https://agent.example.com/chat", Map.of("message", "{{message}}", "session", "{{sessionId}}"), "$.reply")
             .header("Authorization", "agent-endpoint-token")
             .multiTurn(true)
+            .firewallId("fw_support")
             .build();
     Scorecard s = evals.simulateAndWait(target, List.of("PROMPT_INJECTION", "SOCIAL_ENGINEERING"));
     assertEquals(10, s.attempts());
@@ -140,10 +141,12 @@ class EvalsTest {
     assertEquals("{{message}}", sent.at("/target/requestTemplate/message").asText());
     assertEquals("agent-endpoint-token", sent.at("/target/headers/Authorization").asText());
     assertEquals("PROMPT_INJECTION", sent.at("/categories/0").asText());
+    assertEquals("fw_support", sent.get("firewallId").asText());
+    assertEquals("{\"simulationId\":\"sim_1\"}", server.last().bodyText());
     evals.simulate(SimulationTarget.agent("ag_1"), null);
     assertEquals("ag_1", server.last().json().get("agentId").asText());
-    evals.simulate(SimulationTarget.policy("support"), List.of());
-    assertEquals("support", server.last().json().get("policyName").asText());
+    evals.simulate(SimulationTarget.firewall("fw_shop"), List.of());
+    assertEquals("{\"categories\":[],\"firewallId\":\"fw_shop\"}", server.last().bodyText());
   }
 
   @Test

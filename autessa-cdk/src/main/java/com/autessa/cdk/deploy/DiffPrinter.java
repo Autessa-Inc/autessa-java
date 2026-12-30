@@ -17,9 +17,11 @@
 package com.autessa.cdk.deploy;
 
 import com.autessa.generated.model.Change;
+import com.autessa.generated.model.DeploymentResponse;
 import com.autessa.generated.model.DriftedPermission;
 import com.autessa.generated.model.PermissionDelta;
 import com.autessa.generated.model.PreviewResponse;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -150,6 +152,11 @@ public final class DiffPrinter {
       }
       sb.append(line(ch)).append('\n');
     }
+    List<Change> kept = changes(preview).stream().filter(DiffPrinter::keptWithoutPrune).toList();
+    if (!kept.isEmpty()) {
+      sb.append("\nTaken out of the project, but still in Autessa. deploy deletes them only when prune is set:\n");
+      kept.forEach(ch -> sb.append("  - ").append(ch.getKind()).append(' ').append(ch.getLogicalId()).append('\n'));
+    }
     if (s.widens() > 0) {
       sb.append('\n')
           .append(s.widens())
@@ -192,6 +199,34 @@ public final class DiffPrinter {
       preview.getDriftedPermissions().forEach(dp -> sb.append(drift(dp)).append('\n'));
     }
     return sb.toString();
+  }
+
+  /** What the project no longer has, and the deploy leaves in Autessa. */
+  private static boolean keptWithoutPrune(Change ch) {
+    return ch.getAction() == Change.ActionEnum.NOOP && ch.getNote() != null && ch.getNote().contains("kept because prune is off");
+  }
+
+  /**
+   * What a finished deployment has to say, one line each: what Autessa made (an external agent's {@code firewallId}), and warnings that
+   * the preview didn't have.
+   *
+   * @param preview the preview that was printed before the deploy, or null
+   */
+  public static List<String> outcome(DeploymentResponse deployment, PreviewResponse preview) {
+    List<String> said = preview == null || preview.getWarnings() == null ? List.of() : preview.getWarnings();
+    List<String> out = new ArrayList<>();
+    for (Change ch : deployment.getChanges() == null ? List.<Change>of() : deployment.getChanges()) {
+      String id = ch.getLogicalId() == null ? "" : ch.getLogicalId();
+      if (ch.getOutputs() != null) {
+        ch.getOutputs().forEach((name, value) -> out.add(id + ": " + name + " " + value));
+      }
+      for (String w : ch.getWarnings() == null ? List.<String>of() : ch.getWarnings()) {
+        if (said.stream().noneMatch(s -> s.contains("\"" + id + "\"") && s.endsWith(w))) {
+          out.add("warning: " + id + ": " + w);
+        }
+      }
+    }
+    return out;
   }
 
   static String line(Change ch) {

@@ -272,6 +272,29 @@ class CommandsTest {
   }
 
   @Test
+  void deploySaysWhatAutessaMadeAndWhatThePreviewDidNotWarnAbout() {
+    server.onJson("GET", "/clients/deploy/files/missing", "{\"missing\":[]}");
+    server.onJson("POST", "/clients/deploy/preview", "{\"changes\":[{\"logicalId\":\"VoiceBot\",\"kind\":\"externalAgents\","
+        + "\"action\":\"CREATE\"}],\"warnings\":[\"External agent \\\"VoiceBot\\\": Only recording.\"]}");
+    server.onJson("POST", "/clients/deploy/apply", "{\"deploymentId\":\"dep_1\",\"status\":\"RUNNING\"}");
+    String changes = "\"changes\":[{\"logicalId\":\"VoiceBot\",\"kind\":\"externalAgents\",\"action\":\"CREATE\","
+        + "\"outputs\":{\"firewallId\":\"fw_1\"},\"warnings\":[\"Only recording.\",\"Nothing received yet.\"]},"
+        + "{\"logicalId\":\"Pay\",\"kind\":\"tools\",\"action\":\"NOOP\"}]}";
+    server.on("GET", "/clients/deploy/deployments/dep_1",
+        Response.ok("{\"deploymentId\":\"dep_1\",\"status\":\"SUCCEEDED\"," + changes),
+        Response.ok("{\"deploymentId\":\"dep_1\",\"status\":\"FAILED\",\"error\":\"No.\"," + changes));
+    List<String> result = List.of("  VoiceBot: firewallId fw_1", "  warning: VoiceBot: Nothing received yet.");
+    commands().deploy("dev", false, true);
+    int line = out.indexOf("Deployment dep_1 on dev (tenantDev1) SUCCEEDED");
+    assertEquals(result, out.subList(line + 1, out.size()));
+
+    // Also when the deploy failed after it made something.
+    out.clear();
+    assertThrows(IllegalStateException.class, () -> commands().deploy("dev", false, true));
+    assertEquals(result, out.subList(out.size() - 2, out.size()));
+  }
+
+  @Test
   void deployRefusesWideningUnlessAllowed() {
     server.onJson("GET", "/clients/deploy/files/missing", "{\"hashes\":[]}");
     server.onJson("POST", "/clients/deploy/preview", PREVIEW_WITH_CHANGES);

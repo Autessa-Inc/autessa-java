@@ -21,7 +21,7 @@
   <parent>
     <groupId>com.autessa</groupId>
     <artifactId>autessa-java-parent</artifactId>
-    <version>0.4.2</version>
+    <version>0.5.0</version>
   </parent>
 
   <!-- A jar with no code (only package docs), so it is a plain dependency in Maven and Gradle: no <type>pom</type>. -->
@@ -60,6 +60,10 @@
     </dependency>
     <dependency>
       <groupId>com.autessa</groupId>
+      <artifactId>autessa-webinars</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.autessa</groupId>
       <artifactId>autessa-evals</artifactId>
     </dependency>
     <dependency>
@@ -69,6 +73,10 @@
     <dependency>
       <groupId>com.autessa</groupId>
       <artifactId>autessa-bank</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.autessa</groupId>
+      <artifactId>autessa-connectors</artifactId>
     </dependency>
     <dependency>
       <groupId>com.autessa</groupId>

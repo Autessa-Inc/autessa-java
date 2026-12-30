@@ -16,14 +16,34 @@
 
 package com.autessa.core.errors;
 
+import com.autessa.generated.model.StoppedToolCall;
 import java.util.Map;
 
-/** An agent tool ran but reported an error ({@code isError: true}). {@link #getDetails()} has its output. */
+/**
+ * An agent tool reported an error, or the call was stopped ({@code isError: true}). {@link #getDetails()} has its
+ * output.
+ */
 public class ToolInvocationException extends AutessaException {
 
   private static final long serialVersionUID = 1L;
 
+  private final transient StoppedToolCall stopped;
+
   public ToolInvocationException(String toolName, String message, Map<String, Object> details) {
+    this(toolName, message, details, null);
+  }
+
+  public ToolInvocationException(
+      String toolName, String message, Map<String, Object> details, StoppedToolCall stopped) {
     super(200, "TOOL_ERROR", "Tool " + toolName + " failed: " + message, null, null, details);
+    this.stopped = stopped;
+  }
+
+  /**
+   * Set when the call was stopped: why, and the verification to run when the person has to verify first. Null when the
+   * tool itself reported an error.
+   */
+  public StoppedToolCall getStopped() {
+    return stopped;
   }
 }

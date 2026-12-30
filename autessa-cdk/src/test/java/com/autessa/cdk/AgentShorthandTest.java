@@ -39,7 +39,7 @@ class AgentShorthandTest {
         .instructions("Answer order questions.")
         .model("small")
         .tools(lookup)
-        .firewall(Map.of("mode", "ENFORCE"))
+        .firewall(Map.of("userInputs", Map.of("promptInjection", "BLOCK")))
         .memory(Map.of("enabled", true));
     JsonNode m = p.toManifest();
     JsonNode a = m.at("/resources/agents/0");
@@ -50,10 +50,9 @@ class AgentShorthandTest {
     assertEquals("SIMPLE", a.at("/agent/agentType").asText());
     assertTrue(a.at("/agent/memory/enabled").asBoolean());
     assertEquals("lookup", a.at("/toolRefs/0").asText());
-    JsonNode fw = m.at("/firewallPolicies/0");
-    assertEquals("Assistant-firewall", fw.get("logicalId").asText());
-    assertEquals("Assistant", fw.get("agent").asText());
-    assertEquals("ENFORCE", fw.at("/setting/mode").asText());
+    assertEquals("{\"userInputs\":{\"promptInjection\":\"BLOCK\"}}", a.get("firewall").toString());
+    assertFalse(m.has("firewallPolicies"));
+    assertEquals("[\"lookup\"]", m.at("/resourceDependencies/Assistant").toString());
   }
 
   @Test
@@ -69,14 +68,25 @@ class AgentShorthandTest {
   }
 
   @Test
-  void aSharedPolicyAndAVariableModel() {
+  void aVariableModel() {
     Project p = Project.create("desk");
     Variable model = p.variable("model").defaultValue("small");
-    FirewallPolicy strict = p.firewallPolicy("strict").set("mode", "MONITOR");
-    p.agent("A").model(model.ref()).firewall(strict);
-    JsonNode m = p.toManifest();
-    assertEquals("{{model}}", m.at("/resources/agents/0/agent/model").asText());
-    assertEquals("strict", m.at("/firewallPolicies/0/logicalId").asText());
+    p.agent("A").model(model.ref());
+    assertEquals("{{model}}", p.toManifest().at("/resources/agents/0/agent/model").asText());
+  }
+
+  @Test
+  void aToolMayComeWithWhatThisAgentMayDoWithIt() throws Exception {
+    Project p = Project.create("desk");
+    Variable may = p.variable("may").defaultValue("ALLOWED");
+    Agent a = p.agent("A").tool(p.tool("Pay"), "WAIT_FOR_APPROVAL").tool(p.tool("Look")).tools(p.tool("Look2")).tool(p.tool("Look3"), may.ref());
+    JsonNode entry = p.toManifest().at("/resources/agents/0");
+    assertEquals(new ObjectMapper().readTree("[{\"toolId\":\"Pay\",\"permission\":\"WAIT_FOR_APPROVAL\"},{\"toolId\":\"Look\"},"
+        + "{\"toolId\":\"Look2\"},{\"toolId\":\"Look3\",\"permission\":\"{{may}}\"}]"), entry.at("/agent/tools"));
+    assertEquals("[\"Pay\",\"Look\",\"Look2\",\"Look3\"]", entry.get("toolRefs").toString());
+    assertEquals(4, a.toolList().size());
+    assertEquals("Agent A: tools[4].permission must be ALLOWED, VERIFY_FIRST, WAIT_FOR_APPROVAL or BLOCKED, not \"NEVER\".",
+        assertThrows(IllegalArgumentException.class, () -> a.tool(p.tool("Drop"), "NEVER")).getMessage());
   }
 
   @Test
@@ -168,34 +178,36 @@ class AgentShorthandTest {
     }
   }
 
-  /** A firewall setting Autessa does not know is refused at build, not at deploy. */
-  @Test
-  void unknownFirewallSettingIsRefusedAtBuildNotAtDeploy() {
-    Project p = Project.create("x");
-    String msg = assertThrows(IllegalArgumentException.class,
-        () -> p.firewallPolicy("bad").set("mode", "ENFORCE").set("blockPromptInjection", true)).getMessage();
-    assertTrue(msg.matches("(?s).*\"blockPromptInjection\" isn't a firewall setting.*injectionThreshold.*"), msg);
-    assertTrue(assertThrows(IllegalArgumentException.class,
-        () -> p.agent("D").firewall(Map.of("mode", "MONITOR", "blockPromptInjection", true)))
-        .getMessage().contains("isn't a firewall setting"));
-    FirewallPolicy ok = p.firewallPolicy("good").policy(Map.of(
-        "mode", "ENFORCE",
-        "injectionThreshold", 0.7,
-        "rules", java.util.List.of(Map.of("id", "block-injection",
-            "conditions", java.util.List.of(Map.of("field", "injection.score", "op", "gte", "value", 0.7)),
-            "action", "BLOCK"))));
-    assertEquals("good", ok.name());
-  }
-
+  /** firewall-settings.json has the API spec's firewall settings, with the same values and limits, in the same order. */
   @Test
   void everyFirewallSettingInTheApiSpecIsKnown() throws Exception {
-    java.util.Set<String> settings = new java.util.TreeSet<>();
-    new com.fasterxml.jackson.databind.ObjectMapper()
-        .readTree(java.nio.file.Path.of("..", "openapi", "autessa-openapi.json").toFile())
-        .at("/components/schemas/FirewallPolicy/properties").fieldNames().forEachRemaining(settings::add);
-    // Both hold ids that mean nothing in another company, so a deploy leaves them out.
-    settings.removeAll(java.util.List.of("eventsTableId", "tools"));
-    assertEquals(settings, new java.util.TreeSet<>(FirewallPolicy.FIREWALL_POLICY_SETTINGS));
+    JsonNode schemas = new ObjectMapper()
+        .readTree(java.nio.file.Path.of("..", "openapi", "autessa-openapi.json").toFile()).at("/components/schemas");
+    JsonNode known = new ObjectMapper().readTree(getClass().getResourceAsStream("/com/autessa/cdk/firewall-settings.json")).get("settings");
+    java.util.List<String> names = java.util.List.of("agentFirewall", "companyFirewallSettings", "authGate", "disclosure", "toolCallChecks");
+    assertEquals(names.size(), known.size());
+    for (String name : names) {
+      JsonNode schema = schemas.get("ManifestV2_" + name);
+      assertTrue(schema.path("properties").size() > 0, name);
+      // Compared as text: the order is the order the messages list them in.
+      assertEquals(bare(schema).toString(), known.get(name).toString(), name);
+    }
+  }
+
+  /** A setting's schema without descriptions and {@code additionalProperties}: no setting takes others. */
+  private static JsonNode bare(JsonNode schema) {
+    ObjectNode out = ((ObjectNode) schema).objectNode();
+    schema.properties().forEach(e -> {
+      if (e.getKey().equals("properties")) {
+        ObjectNode properties = out.putObject("properties");
+        e.getValue().properties().forEach(p -> properties.set(p.getKey(), bare(p.getValue())));
+      } else if (e.getKey().equals("items")) {
+        out.set("items", bare(e.getValue()));
+      } else if (!e.getKey().equals("description") && !e.getKey().equals("additionalProperties")) {
+        out.set(e.getKey(), e.getValue());
+      }
+    });
+    return out;
   }
 
   @Test
@@ -206,8 +218,5 @@ class AgentShorthandTest {
     assertThrows(IllegalArgumentException.class, () -> a.model(""));
     assertThrows(IllegalArgumentException.class, () -> a.instructions(" "));
     assertThrows(IllegalArgumentException.class, () -> a.maxIterations(0));
-    p.tool("A-firewall").source("tools/x.as");
-    a.firewall(Map.of("mode", "ENFORCE"));
-    assertThrows(IllegalArgumentException.class, p::toManifest);
   }
 }

@@ -26,7 +26,10 @@ public interface AutessaFirewallListener {
 
   /**
    * @param phase USER_INPUT, TOOL_DEFINITIONS, TOOL_CALL, TOOL_RESULT or FINAL_RESPONSE
-   * @param sessionId the session the advisor used
+   * @param sessionId the conversation the advisor used
    */
   void onVerdict(String phase, String sessionId, InspectResponse verdict);
+
+  /** Somebody was asked to verify, or has to and can't. It never has their answer. */
+  default void onVerification(FirewallVerification verification) {}
 }

@@ -22,18 +22,17 @@ import com.autessa.spring.boot.firewall.AutessaFirewallProperties;
 import com.autessa.spring.boot.firewall.FirewallAutoConfiguration;
 import org.springframework.ai.chat.client.ChatClientCustomizer;
 import org.springframework.ai.chat.client.advisor.api.CallAdvisor;
+import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.resolution.ToolCallbackResolver;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
-import org.springframework.core.env.Environment;
 
 /** Spring AI integration: the firewall advisor, auto-applied to ChatClients, and tool definition checks. */
 @AutoConfiguration(after = FirewallAutoConfiguration.class)
@@ -43,24 +42,14 @@ public class FirewallSpringAiAutoConfiguration {
 
   @Bean
   @ConditionalOnMissingBean
-  public ToolDefinitionCheck autessaToolDefinitionCheck(Firewall firewall, AutessaFirewallProperties props, Environment env) {
-    String server = props.getToolServer();
-    if (server == null || server.isBlank()) {
-      server = env.getProperty("spring.application.name", "spring-ai");
-    }
-    return new ToolDefinitionCheck(firewall, server);
-  }
-
-  @Bean
-  @ConditionalOnMissingBean
   public AutessaFirewallAdvisor autessaFirewallAdvisor(
       Firewall firewall,
       AutessaFirewallProperties props,
-      ToolDefinitionCheck check,
       ObjectProvider<AutessaFirewallListener> listeners,
-      ObjectProvider<ChallengeHandler> challengeHandler) {
-    return new AutessaFirewallAdvisor(
-        firewall, props.getAdvisor(), check, listeners.orderedStream().toList(), challengeHandler.getIfAvailable());
+      ObjectProvider<AskPerson> askPerson,
+      ObjectProvider<ToolCallbackResolver> resolver) {
+    return new AutessaFirewallAdvisor(firewall, props.getAdvisor(), listeners.orderedStream().toList(),
+        askPerson.getIfAvailable(), resolver::getIfAvailable);
   }
 
   /**
@@ -79,6 +68,22 @@ public class FirewallSpringAiAutoConfiguration {
     };
   }
 
+  /**
+   * Wraps Spring AI's tool-calling manager, so the conversation's history gets what a tool ran with when something had to
+   * be taken out of a call.
+   */
+  @Bean
+  public static BeanPostProcessor autessaFirewallToolCallingManagerWrapper() {
+    return new BeanPostProcessor() {
+      @Override
+      public Object postProcessAfterInitialization(Object bean, String beanName) {
+        return bean instanceof ToolCallingManager m && !(bean instanceof FirewallToolCallingManager)
+            ? new FirewallToolCallingManager(m)
+            : bean;
+      }
+    };
+  }
+
   @Bean
   @ConditionalOnProperty(prefix = "autessa.firewall.advisor", name = "auto-apply", havingValue = "true", matchIfMissing = true)
   public ChatClientCustomizer autessaFirewallChatClientCustomizer(AutessaFirewallAdvisor advisor) {
@@ -87,10 +92,12 @@ public class FirewallSpringAiAutoConfiguration {
   }
 
   @Bean
-  @ConditionalOnBean(ToolDefinitionCheck.class)
   @ConditionalOnProperty(prefix = "autessa.firewall.advisor", name = "inspect-tool-definitions", havingValue = "true", matchIfMissing = true)
   public StartupToolDefinitionInspector autessaStartupToolDefinitionInspector(
-      ToolDefinitionCheck check, ObjectProvider<ToolCallback> callbacks, ObjectProvider<ToolCallbackProvider> providers) {
-    return new StartupToolDefinitionInspector(check, callbacks, providers);
+      Firewall firewall,
+      AutessaFirewallProperties props,
+      ObjectProvider<ToolCallback> callbacks,
+      ObjectProvider<ToolCallbackProvider> providers) {
+    return new StartupToolDefinitionInspector(firewall, props.getAdvisor(), callbacks, providers);
   }
 }

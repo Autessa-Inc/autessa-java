@@ -32,7 +32,6 @@ import com.autessa.firewall.Firewall;
 import com.autessa.spring.boot.AutessaAutoConfiguration;
 import com.autessa.spring.boot.firewall.ai.AutessaFirewallAdvisor;
 import com.autessa.spring.boot.firewall.ai.FirewallSpringAiAutoConfiguration;
-import com.autessa.spring.boot.firewall.ai.ToolDefinitionCheck;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -103,9 +102,9 @@ class FirewallAdvisorMissingSessionTest {
   }
 
   private ChatClient client(AutessaFirewallProperties.Advisor settings) {
-    Firewall fw = new Firewall(server.clientBuilder().maxAttempts(1).build());
+    Firewall fw = new Firewall(server.clientBuilder().maxAttempts(1).build()).withFirewallId("fw_test");
     return ChatClient.builder(model)
-        .defaultAdvisors(new AutessaFirewallAdvisor(fw, settings, new ToolDefinitionCheck(fw, "demo-app"), null))
+        .defaultAdvisors(new AutessaFirewallAdvisor(fw, settings, null))
         .build();
   }
 
@@ -235,7 +234,7 @@ class FirewallAdvisorMissingSessionTest {
     ApplicationContextRunner runner = new ApplicationContextRunner()
         .withConfiguration(AutoConfigurations.of(
             AutessaAutoConfiguration.class, FirewallAutoConfiguration.class, FirewallSpringAiAutoConfiguration.class))
-        .withPropertyValues("autessa.api-key=k:s", "autessa.base-url=" + server.baseUrl());
+        .withPropertyValues("autessa.api-key=k:s", "autessa.firewall.firewall-id=fw_test", "autessa.base-url=" + server.baseUrl());
     runner.run(ctx -> assertThat(ctx.getBean(AutessaFirewallProperties.class).getAdvisor().getMissingSession())
         .isEqualTo(AutessaFirewallProperties.MissingSession.REFUSE));
     runner.withPropertyValues("autessa.firewall.advisor.missing-session=per-call")

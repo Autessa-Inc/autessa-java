@@ -22,8 +22,10 @@
  *   <li>{@code com.autessa.firewall.Firewall} (AI Application Firewall)
  *   <li>{@code com.autessa.redact.Redact} (SecurePass redaction)
  *   <li>{@code com.autessa.rag.Rag}, {@code com.autessa.messaging.Messaging}, {@code com.autessa.phone.Phone}
+ *   <li>{@code com.autessa.webinars.Webinars}, {@code com.autessa.webinars.Embed} (webinars and the embed)
  *   <li>{@code com.autessa.evals.Evals}, {@code com.autessa.approvals.Approvals}, {@code com.autessa.agents.Agents}
  *   <li>{@code com.autessa.bank.Bank}, {@code com.autessa.bank.Payments} (bank accounts and transfers)
+ *   <li>{@code com.autessa.connectors.Connectors} (any service with an API)
  *   <li>{@code com.autessa.cards.AutessaCards} (Agent Cards)
  *   <li>{@code com.autessa.synth.Synth} (synthetic data)
  * </ul>

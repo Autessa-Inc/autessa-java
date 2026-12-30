@@ -36,6 +36,7 @@ public final class Conversation {
   private final Agents agents;
   private final String agentId;
   private String id;
+  private String subjectId;
 
   Conversation(Agents agents, String agentId, String id) {
     this.agents = agents;
@@ -52,6 +53,20 @@ public final class Conversation {
     return id;
   }
 
+  /**
+   * Says who uses the agent, before the first message: your own ID for the person. See {@link StartRequest.Builder#subjectId(String)}.
+   *
+   * @return this conversation
+   * @throws IllegalStateException when the conversation has started: who it is with can't change
+   */
+  public synchronized Conversation subjectId(String subjectId) {
+    if (id != null) {
+      throw new IllegalStateException("The conversation has started, so who it is with can't change. Start a new one.");
+    }
+    this.subjectId = subjectId;
+    return this;
+  }
+
   public AgentReply send(String message) {
     return send(message, List.of());
   }
@@ -62,7 +77,7 @@ public final class Conversation {
 
   public synchronized AgentReply send(String message, List<UploadedFile> attachments, SendOptions options) {
     if (id == null) {
-      AgentReply opened = agents.start(StartRequest.builder().agentId(agentId).build());
+      AgentReply opened = agents.start(StartRequest.builder().agentId(agentId).subjectId(subjectId).build());
       id = opened.conversationId();
     }
     return agents.send(agentId, id, message, attachments, options);

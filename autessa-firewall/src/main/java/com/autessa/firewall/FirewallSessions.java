@@ -18,6 +18,9 @@ package com.autessa.firewall;
 import com.autessa.core.AutessaClient;
 import com.autessa.core.errors.AutessaException;
 import com.autessa.core.errors.PermissionException;
+import com.autessa.core.errors.RateLimitException;
+import com.autessa.core.http.ApiRequest;
+import com.autessa.core.http.RequestOptions;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Clock;
 import java.time.DateTimeException;
@@ -75,6 +78,11 @@ public final class FirewallSessions {
    * @param subjectId your id for the signed-in person, or {@code null}
    */
   public String get(String conversationId, String subjectId) {
+    return get(conversationId, subjectId, client.timeout());
+  }
+
+  /** @param limit the longest to wait for a new id, retries included */
+  String get(String conversationId, String subjectId, Duration limit) {
     if (isSigned(conversationId)) {
       return conversationId;
     }
@@ -85,10 +93,10 @@ public final class FirewallSessions {
       return have.sessionId;
     }
     try {
-      return start(key);
+      return start(key, limit);
     } catch (AutessaException e) {
-      // Autessa can't be reached, and the old id still works.
-      if (have != null && now.isBefore(have.ends) && Firewall.failModeApplies(e)) {
+      // There is no new one right now, and the old id still works.
+      if (have != null && now.isBefore(have.ends) && (Firewall.failModeApplies(e) || e instanceof RateLimitException)) {
         return have.sessionId;
       }
       throw e;
@@ -96,11 +104,11 @@ public final class FirewallSessions {
   }
 
   /** A new id after {@code SESSION_EXPIRED}. {@code used} is the id that was refused. */
-  String renew(String conversationId, String subjectId, String used) {
+  String renew(String conversationId, String subjectId, String used, Duration limit) {
     Key key = key(conversationId, subjectId);
     Kept have = find(key);
     // Another check may have renewed it already.
-    return have != null && !have.sessionId.equals(used) ? have.sessionId : start(key);
+    return have != null && !have.sessionId.equals(used) ? have.sessionId : start(key, limit);
   }
 
   private static Key key(String conversationId, String subjectId) {
@@ -113,18 +121,18 @@ public final class FirewallSessions {
     }
   }
 
-  private String start(Key key) {
+  private String start(Key key, Duration limit) {
     Kept made = secret != null
         ? new Kept(secret.sign(secret.session(key.conversationId), clock.instant().getEpochSecond(), key.subjectId),
             clock.instant().plus(MAX_AGE))
-        : ask(key);
+        : ask(key, limit);
     synchronized (kept) {
       kept.put(key, made);
     }
     return made.sessionId;
   }
 
-  private Kept ask(Key key) {
+  private Kept ask(Key key, Duration limit) {
     Map<String, Object> body = new LinkedHashMap<>();
     body.put("conversationId", key.conversationId);
     if (!key.subjectId.isEmpty()) {
@@ -135,7 +143,8 @@ public final class FirewallSessions {
     }
     JsonNode answer;
     try {
-      answer = client.post("/clients/aaf/session/start", body, JsonNode.class);
+      answer = client.execute(ApiRequest.post("/clients/aaf/session/start").json(body)
+          .options(RequestOptions.builder().timeout(limit).totalTimeout(limit).build()).build(), JsonNode.class);
     } catch (PermissionException e) {
       throw explain(e);
     }

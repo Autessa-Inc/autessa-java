@@ -335,7 +335,7 @@ public final class AutessaCommands {
         throw new com.autessa.cdk.harness.HarnessException(turn.error());
       }
       String note = turn.blocked()
-          ? "  (blocked by the firewall policy; this is its safe reply)"
+          ? "  (blocked by the firewall; this is its safe reply)"
           : "max_iterations".equals(turn.stopReason()) ? "  (stopped after " + turn.turns() + " model turns: the agent's maxIterations)" : "";
       out.accept(agent + ": " + (turn.reply() == null ? "(no reply)" : turn.reply()) + note);
     }
@@ -378,7 +378,7 @@ public final class AutessaCommands {
       throw new com.autessa.cdk.harness.HarnessException(e.getMessage());
     }
 
-    // The agent's entry exactly as the deploy sends it, with the stage's variable values and firewall setting.
+    // The agent's entry exactly as the deploy sends it, its firewall config included, with the stage's variable values.
     ObjectNode manifest = build().manifest();
     com.fasterxml.jackson.databind.JsonNode entry = null;
     List<String> ids = new ArrayList<>();
@@ -397,17 +397,10 @@ public final class AutessaCommands {
       throw new IllegalStateException(
           "No agent " + agent + " in this project." + (ids.isEmpty() ? " It has no agents." : " Its agents: " + String.join(", ", ids) + "."));
     }
-    String logicalId = entry.path("logicalId").asText();
     ObjectNode body = JSON.createObjectNode();
     body.put("stage", target.stage());
     body.set("agent", entry);
     body.set("variables", variableValues(manifest, stage));
-    for (var f : manifest.path("firewallPolicies")) {
-      if (logicalId.equals(f.path("agent").asText(null)) && f.has("setting")) {
-        body.set("firewall", f.get("setting"));
-        break;
-      }
-    }
 
     AutessaClient client = clientFactory.apply(target).forFeature("harness-chat");
     try {
@@ -681,12 +674,13 @@ public final class AutessaCommands {
       }
       DeploymentResponse d = dc.waitForDeployment(started.getDeploymentId(), pollInterval, DEPLOY_TIMEOUT);
       results.add(d);
+      out.accept("Deployment " + d.getDeploymentId() + " on " + t.label() + " " + d.getStatus());
+      DiffPrinter.outcome(d, preview).forEach(l -> out.accept("  " + l));
       if (d.getStatus() != DeploymentResponse.StatusEnum.SUCCEEDED) {
         throw new IllegalStateException(
             "Deployment " + d.getDeploymentId() + " on " + t.label() + " ended " + d.getStatus()
                 + (d.getError() == null ? "" : ": " + d.getError()));
       }
-      out.accept("Deployment " + d.getDeploymentId() + " on " + t.label() + " SUCCEEDED");
     }
     return results;
   }

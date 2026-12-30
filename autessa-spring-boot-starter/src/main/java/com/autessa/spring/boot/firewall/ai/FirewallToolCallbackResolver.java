@@ -30,8 +30,8 @@ import org.springframework.ai.tool.resolution.ToolCallbackResolver;
  * call); those would otherwise run unchecked.
  *
  * <p>In a turn {@link AutessaFirewallAdvisor} handled, a tool the request names is checked like the request's other
- * tools (TOOL_CALL and TOOL_RESULT), and a tool the request doesn't carry doesn't run: the model gets the blocked
- * message. Outside such a turn (a {@code ChatClient} without the advisor) the tool runs as before. The starter
+ * tools (TOOL_CALL and TOOL_RESULT), and a tool the request doesn't carry doesn't run: the model reads that
+ * it can't be done. Outside such a turn (a {@code ChatClient} without the advisor) the tool runs as before. The starter
  * wraps the application's resolver bean for you.
  */
 public final class FirewallToolCallbackResolver implements ToolCallbackResolver {
@@ -73,12 +73,8 @@ public final class FirewallToolCallbackResolver implements ToolCallbackResolver 
 
     @Override
     public String call(String toolInput, ToolContext toolContext) {
-      Object turn = toolContext == null || toolContext.getContext() == null
-          ? null : toolContext.getContext().get(AutessaFirewallAdvisor.TOOL_TURN);
-      if (turn instanceof AutessaFirewallAdvisor.TurnRef ref) {
-        return ref.callResolved(tool, toolInput, toolContext);
-      }
-      return tool.call(toolInput, toolContext);
+      FirewallTurn turn = FirewallTurn.of(toolContext);
+      return turn != null ? turn.runResolved(tool, toolInput, toolContext) : tool.call(toolInput, toolContext);
     }
   }
 }

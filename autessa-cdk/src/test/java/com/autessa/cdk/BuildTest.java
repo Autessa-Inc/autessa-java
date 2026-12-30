@@ -59,9 +59,8 @@ class BuildTest {
     assertEquals("{{model}}", m.at("/resources/agents/0/agent/model").asText());
     assertEquals("triage", m.at("/resources/agents/0/toolRefs/0").asText());
     assertEquals("tickets", m.at("/resources/agents/0/autessaDbTableRef").asText());
-    assertEquals("strict", m.at("/firewallPolicies/0/logicalId").asText());
-    assertEquals("support", m.at("/firewallPolicies/0/agent").asText());
-    assertEquals("ENFORCE", m.at("/firewallPolicies/0/setting/mode").asText());
+    assertFalse(m.has("firewallPolicies"));
+    assertFalse(m.at("/resources/agents/0").has("firewall"), "the project says nothing about it");
     // Phone numbers, secret references and types are deployed: no "not deployed" notes for them.
     assertEquals("main-line", m.at("/resources/phoneNumbers/0/logicalId").asText());
     assertEquals("206", m.at("/resources/phoneNumbers/0/requirement/areaCode").asText());
@@ -75,7 +74,7 @@ class BuildTest {
     assertEquals("+12065550100", m.at("/resources/phoneNumbers/2/number").asText());
     assertTrue(m.at("/resources/phoneNumbers/2/requirement").isMissingNode(), "an explicit number needs no requirement");
     assertEquals("AGENT_SOCKET_TOKEN", m.at("/resources/phoneNumbers/2/routing/externalAgent/authSecretName").asText());
-    assertTrue(m.at("/resources/phoneNumbers/2/routing/externalAgent/firewall").asBoolean());
+    assertEquals("fw_shop", m.at("/resources/phoneNumbers/2/routing/externalAgent/firewallId").asText());
     assertTrue(m.at("/resources/phoneNumbers/2/routing/externalAgent/redactAfterCall").asBoolean());
     assertEquals("crm-token", m.at("/resources/secretRefs/0/logicalId").asText());
     assertEquals("CRM_API_TOKEN", m.at("/resources/secretRefs/0/name").asText());
@@ -376,7 +375,8 @@ class BuildTest {
     p.tool("a").source("a.as");
     p.app("portal").dir("web");
     ManifestValidationException e = assertThrows(ManifestValidationException.class, () -> new ManifestBuilder(dir).build(p));
-    assertTrue(e.getMessage().contains("Tool \"a\" names {{ref:gone}}, which is not a project table"), e.getMessage());
+    assertTrue(e.getMessage().contains("Tool \"a\" names {{ref:gone}}, which is not a project table, tool, agent, external agent, "
+        + "manager, schedule, webhook, MCP server, work queue or app."), e.getMessage());
     assertTrue(e.getMessage().contains("App \"portal\", file index.html, names {{ref:lost}}"), e.getMessage());
     assertFalse(e.getMessage().contains("{{ref:portal}}"), e.getMessage());
   }

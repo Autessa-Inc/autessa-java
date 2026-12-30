@@ -19,15 +19,15 @@ package com.example.desk;
 import com.autessa.cdk.Agent;
 import com.autessa.cdk.AutessaProject;
 import com.autessa.cdk.ColumnType;
-import com.autessa.cdk.FirewallPolicy;
 import com.autessa.cdk.Grant;
 import com.autessa.cdk.Project;
 import com.autessa.cdk.Table;
 import com.autessa.cdk.Tool;
 import com.autessa.cdk.Variable;
+import java.util.Map;
 
 /**
- * A support desk: a tickets table, a triage tool, an agent with a firewall policy, a phone number,
+ * A support desk: a tickets table, a triage tool, an agent with its firewall config, a phone number,
  * and who may use what.
  *
  * <pre>
@@ -57,9 +57,9 @@ public class SupportDesk implements AutessaProject {
         p.tool("triage")
             .description("Sorts a new ticket into the billing or general queue")
             .source("tools/triage.as")
-            .inputSchema("{\"type\":\"object\",\"properties\":{\"subject\":{\"type\":\"string\"}},\"required\":[\"subject\"]}");
-
-    FirewallPolicy policy = p.firewallPolicy("support-policy").set("mode", "ENFORCE");
+            .inputSchema("{\"type\":\"object\",\"properties\":{\"subject\":{\"type\":\"string\"}},\"required\":[\"subject\"]}")
+            // Stops a result that has hidden instructions for the agent in it.
+            .toolCallChecks(Map.of("promptInjectionInResults", "BLOCK"));
 
     Agent agent =
         p.agent("support")
@@ -68,7 +68,8 @@ public class SupportDesk implements AutessaProject {
             .greeting(greeting.ref())
             .tools(triage)
             .knowledge(tickets)
-            .firewallPolicy(policy);
+            // Stops a message that tries to give the agent new instructions. Every setting that isn't here only records, or is off.
+            .firewall(Map.of("userInputs", Map.of("promptInjection", "BLOCK")));
 
     p.phoneNumber("main-line").areaCode("206").routeTo(agent);
 

@@ -15,15 +15,23 @@
  */
 package com.autessa.firewall;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * What to do with one step of a turn. Made by {@link InspectResult#decide} and {@link Firewall#decide}.
  *
- * @param proceed use the original: send the message, run the tool, pass on its result, show the reply. For tool
- *     definitions: offer the model the tools, except {@code withheldTools}; false means offer none of them
+ * @param proceed go on: send the message, run the tool, pass on its result, show the reply. With {@code args}, run the
+ *     tool with those. For tool definitions: offer the model the tools, except {@code withheldTools}; false means offer
+ *     none of them
+ * @param args run the tool with these arguments, never with the ones you checked: something had to be taken out of them.
+ *     Set only with {@link Can#CHANGE_ARGS}, and then {@code proceed} is true; else {@code null}. Keep them in the
+ *     conversation's history too
  * @param hold wait for this before going on, or {@code null}. Set only when you said you can wait for its kind
- * @param reply show the person this instead (a stopped message or reply), or {@code null}
+ * @param reply show the person this instead (a stopped message or reply, or a reply without what had to go), or {@code
+ *     null}
  * @param tombstone keep this in the history in place of the person's message, or {@code null}
  * @param toolResult give the model this as the tool's result, so the call and its result stay paired, or {@code null}
  * @param stopTurn end the turn without calling the model
@@ -31,6 +39,7 @@ import java.util.List;
  */
 public record Decision(
     boolean proceed,
+    Map<String, Object> args,
     Hold hold,
     String reply,
     String tombstone,
@@ -38,11 +47,26 @@ public record Decision(
     boolean stopTurn,
     List<String> withheldTools) {
 
-  /** The {@code reply} when neither the server nor the policy has one. */
+  /** The reply used for a stopped message or reply when the server sends none. */
   public static final String DEFAULT_SAFE_REPLY = "Sorry, I can't help with that.";
 
   public Decision {
+    // Map.copyOf refuses null values, and an argument can be null.
+    args = args == null ? null : Collections.unmodifiableMap(new LinkedHashMap<>(args));
     withheldTools = List.copyOf(withheldTools);
+  }
+
+  /** What your code can do. Anything you leave out is handled as a BLOCK. */
+  public enum Can {
+    /** You can ask the person to verify and then check the step again. */
+    VERIFY,
+    /** The same call can be made again later in the same conversation, once an admin approved it. */
+    APPROVE,
+    /**
+     * You run the tool with the decision's {@code args} when it has them. Without it such a call is stopped, because
+     * code that runs its own copy of the arguments would run it with what had to be taken out.
+     */
+    CHANGE_ARGS
   }
 
   /** What a step can wait for. */

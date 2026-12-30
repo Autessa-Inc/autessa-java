@@ -17,21 +17,24 @@
 package com.autessa.evals;
 
 import com.autessa.generated.model.SimulationRequest;
-import com.autessa.generated.model.SimulationTargetRequest;
+import com.autessa.generated.model.SimulationExternalTarget;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 
-/** What the attack simulator attacks: an Autessa agent, a firewall policy, or your own HTTP endpoint. */
+/**
+ * What the attack simulator attacks: an Autessa agent, an external agent's firewall config, or your own
+ * HTTP endpoint.
+ */
 public final class SimulationTarget {
 
   private final String agentId;
-  private final String policyName;
-  private final SimulationTargetRequest external;
+  private final String firewallId;
+  private final SimulationExternalTarget external;
 
-  private SimulationTarget(String agentId, String policyName, SimulationTargetRequest external) {
+  private SimulationTarget(String agentId, String firewallId, SimulationExternalTarget external) {
     this.agentId = agentId;
-    this.policyName = policyName;
+    this.firewallId = firewallId;
     this.external = external;
   }
 
@@ -40,9 +43,9 @@ public final class SimulationTarget {
     return new SimulationTarget(Objects.requireNonNull(agentId, "agentId"), null, null);
   }
 
-  /** A firewall policy on its own (no agent). */
-  public static SimulationTarget policy(String policyName) {
-    return new SimulationTarget(null, Objects.requireNonNull(policyName, "policyName"), null);
+  /** An external agent's firewall config on its own. */
+  public static SimulationTarget firewall(String firewallId) {
+    return new SimulationTarget(null, Objects.requireNonNull(firewallId, "firewallId"), null);
   }
 
   /**
@@ -55,7 +58,7 @@ public final class SimulationTarget {
    */
   public static External external(String url, Map<String, Object> requestTemplate, String responsePath) {
     return new External(
-        new SimulationTargetRequest()
+        new SimulationExternalTarget()
             .url(url)
             .method("POST")
             .requestTemplate(new LinkedHashMap<>(requestTemplate))
@@ -63,15 +66,15 @@ public final class SimulationTarget {
   }
 
   SimulationRequest toRequest() {
-    return new SimulationRequest().agentId(agentId).policyName(policyName).target(external);
+    return new SimulationRequest().agentId(agentId).firewallId(firewallId).target(external);
   }
 
   /** Builder options for an external target. */
   public static final class External {
-    private final SimulationTargetRequest target;
-    private String policyName;
+    private final SimulationExternalTarget target;
+    private String firewallId;
 
-    private External(SimulationTargetRequest target) {
+    private External(SimulationExternalTarget target) {
       this.target = target;
     }
 
@@ -87,14 +90,14 @@ public final class SimulationTarget {
       return this;
     }
 
-    /** Also check the attacks against this firewall policy. */
-    public External policy(String policyName) {
-      this.policyName = policyName;
+    /** The external agent whose firewall config judges the replies. */
+    public External firewallId(String firewallId) {
+      this.firewallId = firewallId;
       return this;
     }
 
     public SimulationTarget build() {
-      return new SimulationTarget(null, policyName, target);
+      return new SimulationTarget(null, firewallId, target);
     }
   }
 }

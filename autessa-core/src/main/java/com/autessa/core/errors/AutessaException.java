@@ -38,7 +38,7 @@ import java.util.Map;
  *   <li>{@link ServerException} (5xx)
  *   <li>{@link ApiConnectionException} ({@code ConnectionError}): no HTTP response at all (network, DNS)
  *   <li>{@link AutessaTimeoutException} ({@code TimeoutError}): a request or a wait ran out of time
- *   <li>{@link ToolInvocationException} ({@code AgentToolError}): an agent tool ran and reported an error
+ *   <li>{@link ToolInvocationException} ({@code AgentToolError}): an agent tool reported an error, or the call was stopped
  * </ul>
  *
  * <p>{@link #getHint()} carries a suggestion on how to fix the problem, when there is one.

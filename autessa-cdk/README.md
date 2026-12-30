@@ -14,27 +14,25 @@ Stop clicking the same tenant together by hand in every environment. The Autessa
 **1. Create a project:**
 
 ```bash
-mvn com.autessa:autessa-cdk-maven-plugin:0.4.2:init -Dautessa.template=agent -Dautessa.name=order-helper
+mvn com.autessa:autessa-cdk-maven-plugin:0.5.0:init -Dautessa.template=agent -Dautessa.name=order-helper
 cd order-helper
 ```
 
 On Windows (PowerShell):
 
 ```powershell
-mvn com.autessa:autessa-cdk-maven-plugin:0.4.2:init "-Dautessa.template=agent" "-Dautessa.name=order-helper"
+mvn com.autessa:autessa-cdk-maven-plugin:0.5.0:init "-Dautessa.template=agent" "-Dautessa.name=order-helper"
 cd order-helper
 ```
 
-This writes a Maven project with the `autessa-cdk` dependency and the `autessa-cdk-maven-plugin`, one agent, one tool (`tools/lookup.as`), a firewall policy, a test file and `autessa.stages.yaml`. The agent is a few lines of Java:
+This writes a Maven project with the `autessa-cdk` dependency and the `autessa-cdk-maven-plugin`, one agent, with its firewall config, one tool (`tools/lookup.as`), a test file and `autessa.stages.yaml`. The agent is a few lines of Java:
 
 ```java
-FirewallPolicy guard = p.firewallPolicy("guard").set("mode", "ENFORCE");
-
 p.agent("OrderHelper")
     .instructions("You help customers check on their orders.")
     .model("small")
     .tools(lookup)
-    .firewall(guard);
+    .firewall(Map.of("userInputs", Map.of("promptInjection", "BLOCK")));
 ```
 
 **2. Test it on your machine** (no account, the model is stubbed):
@@ -69,7 +67,7 @@ mvn autessa-cdk:diff "-Dautessa.stage=dev"
 mvn autessa-cdk:deploy "-Dautessa.stage=dev"
 ```
 
-`diff` lists what a deploy would create, change or delete (here the tool, the agent and its firewall policy) and marks every change that gives anyone more access `WIDENS`. In CI, add `-Dautessa.failOnWiden=true` to fail the build on those.
+`diff` lists what a deploy would create, change or delete (here the tool and the agent) and marks every change that gives anyone more access `WIDENS`. In CI, add `-Dautessa.failOnWiden=true` to fail the build on those.
 
 Using Gradle? `gradle autessaInit -Pautessa.template=agent -Pautessa.name=order-helper`, then `gradle autessaTest`, `autessaDiff` and `autessaDeploy` with `-Pautessa.stage=dev`. See the [Gradle plugin](../gradle-plugin/README.md).
 
@@ -79,7 +77,7 @@ Using Gradle? `gradle autessaInit -Pautessa.template=agent -Pautessa.name=order-
 
 ## Learn more
 
-- [CDK reference](../docs/cdk-reference.md): every construct, test files, the local runner, stages, diff output and refusals.
+- [CDK reference](../docs/cdk-reference.md): every construct, [the firewall](../docs/cdk-reference.md#the-firewall), test files, the local runner, stages, diff output and refusals.
 - [Maven plugin](../autessa-cdk-maven-plugin/README.md) and [Gradle plugin](../gradle-plugin/README.md): options and CI.
 - A complete project: [examples/cdk-project](../examples/cdk-project).
 
@@ -90,6 +88,6 @@ Using Gradle? `gradle autessaInit -Pautessa.template=agent -Pautessa.name=order-
 | Python | `pip install autessa-cdk` | `autessa-cdk diff --stage dev`, then `autessa-cdk deploy --stage dev` |
 | TypeScript | `npm install @autessa/cdk` | `npx autessa-cdk diff --stage dev`, then `npx autessa-cdk deploy --stage dev` |
 | Java (Maven) | `com.autessa:autessa-cdk` and the plugin `com.autessa:autessa-cdk-maven-plugin` | `mvn autessa-cdk:diff -Dautessa.stage=dev`, then `mvn autessa-cdk:deploy -Dautessa.stage=dev` |
-| Java (Gradle) | `id("com.autessa.cdk") version "0.4.2"` and `com.autessa:autessa-cdk` | `gradle autessaDiff -Pautessa.stage=dev`, then `gradle autessaDeploy -Pautessa.stage=dev` |
+| Java (Gradle) | `id("com.autessa.cdk") version "0.5.0"` and `com.autessa:autessa-cdk` | `gradle autessaDiff -Pautessa.stage=dev`, then `gradle autessaDeploy -Pautessa.stage=dev` |
 
 Docs per language: [Python](https://github.com/Autessa-Inc/autessa-python/tree/main/packages/autessa-cdk), [TypeScript](https://github.com/Autessa-Inc/autessa-js/tree/main/packages/cdk), [Java](https://github.com/Autessa-Inc/autessa-java/tree/main/autessa-cdk). A complete project to start from: [autessa-cdk-sample](https://github.com/Autessa-Inc/autessa-cdk-sample). In CI: [autessa-deploy-action](https://github.com/Autessa-Inc/autessa-deploy-action) for TypeScript and Java projects; for Python, run the two commands above in your workflow.

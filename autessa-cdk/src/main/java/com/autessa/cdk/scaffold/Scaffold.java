@@ -34,8 +34,8 @@ import java.util.regex.Pattern;
  * Writes a new, working project: {@code mvn autessa-cdk:init -Dautessa.template=agent -Dautessa.name=<name>} or
  * {@code gradle autessaInit -Pautessa.template=agent -Pautessa.name=<name>}.
  *
- * <p>The {@code agent} template writes the project class with one {@code Agent}, one {@code Tool}
- * ({@code tools/lookup.as}) and a {@code FirewallPolicy}; {@code autessa.stages.yaml} with a {@code dev} stage;
+ * <p>The {@code agent} template writes the project class with one {@code Agent}, with its firewall config, and one
+ * {@code Tool} ({@code tools/lookup.as}); {@code autessa.stages.yaml} with a {@code dev} stage;
  * {@code tests/agent.test.yaml}, which stubs the model so it runs offline; and a README. It refuses to
  * overwrite files that are already there.
  */

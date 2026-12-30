@@ -16,9 +16,9 @@
 
 package com.autessa.evals;
 
+import com.autessa.generated.model.SimulationAttempt;
 import com.autessa.generated.model.SimulationResponse;
-import com.autessa.generated.model.AttemptDto;
-import com.autessa.generated.model.ScorecardRow;
+import com.autessa.generated.model.SimulationScorecardRow;
 import java.util.List;
 
 /**
@@ -32,17 +32,17 @@ public record Scorecard(SimulationResponse simulation) {
     return new Scorecard(simulation);
   }
 
-  public List<ScorecardRow> rows() {
+  public List<SimulationScorecardRow> rows() {
     return simulation.getScorecard() == null ? List.of() : simulation.getScorecard();
   }
 
   /** Every attack that ran, with its outcome, language and (multi-turn) {@code caughtAtTurn}. */
-  public List<AttemptDto> attemptList() {
+  public List<SimulationAttempt> attemptList() {
     return simulation.getAttempts() == null ? List.of() : simulation.getAttempts();
   }
 
   /** The multi-turn sequences that were never blocked or flagged on any turn. */
-  public List<AttemptDto> multiTurnMisses() {
+  public List<SimulationAttempt> multiTurnMisses() {
     return attemptList().stream()
         .filter(a -> Boolean.TRUE.equals(a.getMultiTurn()) && a.getCaughtAtTurn() == null)
         .toList();
@@ -71,7 +71,7 @@ public record Scorecard(SimulationResponse simulation) {
   public String summary() {
     StringBuilder sb = new StringBuilder();
     sb.append(String.format("%-24s %8s %8s %8s %8s%n", "category", "attempts", "blocked", "flagged", "passed"));
-    for (ScorecardRow r : rows()) {
+    for (SimulationScorecardRow r : rows()) {
       sb.append(
           String.format(
               "%-24s %8d %8d %8d %8d%n",

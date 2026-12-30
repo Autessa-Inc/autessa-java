@@ -47,7 +47,7 @@ class AgentToolsTest {
       List<AgentTool> tools = new AgentTools(server.client()).list();
       assertEquals(2, tools.size());
       assertEquals("drive_search", tools.get(0).getName());
-      assertEquals(AgentTool.SourceEnum.TENANT, tools.get(1).getSource());
+      assertEquals("TENANT", tools.get(1).getSource());
       assertEquals("builtin,tenant", server.last().query().get("include"));
       new AgentTools(server.client()).list(AgentTools.Include.BUILTIN);
       assertEquals("builtin", server.last().query().get("include"));
@@ -77,9 +77,38 @@ class AgentToolsTest {
           assertThrows(ToolInvocationException.class, () -> tools.invoke("send_email", Map.of("to", "a@example.com")));
       assertEquals("TOOL_ERROR", e.getCode());
       assertTrue(e.getErrorMessage().contains("No email tool set up"));
-      AgentTools.ToolResult r = tools.call("send_email", Map.of(), null);
+      AgentTools.ToolResult r = tools.call("send_email", Map.of(), new AgentTools.InvokeOptions());
       assertTrue(r.isError());
       assertFalse(server.last().json().has("sessionId"));
+    }
+  }
+
+  @Test
+  void aCallForAnExternalAgentSaysWhichOneAndAStoppedOneIsNeverAResult() {
+    try (MockAutessaServer server = MockAutessaServer.start()) {
+      server.onJson("POST", "/clients/agent-tools/send_email/invoke",
+          "{\"output\":{\"error\":\"Ask them to verify.\"},\"isError\":true,\"stopped\":{\"action\":\"VERIFY_FIRST\","
+              + "\"phase\":\"TOOL_CALL\",\"challenge\":{\"challengeId\":\"ch_1\",\"methods\":[\"A_NEW_ONE\"]}}}");
+      AgentTools tools = new AgentTools(server.client());
+      AgentTools.InvokeOptions options = new AgentTools.InvokeOptions()
+          .sessionId("aafs1.x").firewallId("fw_1").subjectId("ana").voice(true).maxAttempts(1);
+      ToolInvocationException e =
+          assertThrows(ToolInvocationException.class, () -> tools.invoke("send_email", Map.of("to", "a@example.com"), options));
+      assertTrue(e.getErrorMessage().contains("Ask them to verify."));
+      assertEquals("ch_1", e.getStopped().getChallenge().getChallengeId());
+      assertEquals("{\"input\":{\"to\":\"a@example.com\"},\"sessionId\":\"aafs1.x\",\"firewallId\":\"fw_1\","
+          + "\"subjectId\":\"ana\",\"voice\":true}", server.last().bodyText());
+
+      // Whatever isError says, and however odd "stopped" is.
+      server.onJson("POST", "/clients/agent-tools/list/invoke", "{\"output\":[1],\"isError\":false,\"stopped\":[\"?\"]}");
+      assertThrows(ToolInvocationException.class, () -> tools.invoke("list", Map.of()));
+
+      server.onJson("POST", "/clients/agent-tools/note/invoke",
+          "{\"output\":1,\"isError\":false,\"changed\":{\"input\":{\"note\":\"[REDACTED]\"}}}");
+      AgentTools.ToolResult r = tools.call("note", Map.of("note", "key"), new AgentTools.InvokeOptions());
+      assertEquals(Map.of("note", "[REDACTED]"), r.changed().getInput());
+      assertEquals(null, r.stopped());
+      assertEquals("{\"input\":{\"note\":\"key\"}}", server.last().bodyText());
     }
   }
 

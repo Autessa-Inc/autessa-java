@@ -53,7 +53,7 @@ public final class ChatSession {
   /**
    * One agent turn, as the shared core reports it.
    *
-   * @param reply the agent's answer; the firewall policy's safe reply when {@code blocked}
+   * @param reply the agent's answer; the firewall's safe reply when {@code blocked}
    * @param stopReason {@code end_turn}, {@code blocked}, {@code max_iterations}, {@code error} or the model's own
    * @param error why the turn failed, or null (for example {@code The model turn failed (503).})
    * @param toolCalls each {@code {id, name, tool, arguments, ok, result, error}}, already run in the local runner

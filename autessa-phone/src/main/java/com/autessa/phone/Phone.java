@@ -123,7 +123,11 @@ public final class Phone {
     return connectExternalAgent(numberId, new ExternalAgentRouting().url(URI.create(url)).mode(mode));
   }
 
-  /** Routes a number to your agent with every option (auth secret, firewall, redaction after the call). */
+  /**
+   * Routes a number to your agent with every option: an auth secret, redaction after the call, and {@code firewallId},
+   * the external agent whose firewall config checks the caller. Pass the {@code callId} your agent gets when a call starts
+   * with every firewall check of that conversation.
+   */
   public PhoneNumber connectExternalAgent(String numberId, ExternalAgentRouting externalAgent) {
     return setRouting(numberId, new PhoneRouting().routingType(RoutingTypeEnum.EXTERNAL_AGENT).externalAgent(externalAgent));
   }

@@ -132,9 +132,9 @@ public final class ErrorNormalizer {
       code = defaultCode(status);
     }
     // Only Autessa's own error bodies get the which-key hint: an HTML or plain 403 from a proxy or the edge
-    // is not about the key.
-    if ((status == 401 || status == 403) && hint == null && isAutessaErrorBody(root)) {
-      hint = com.autessa.core.Keys.keyHintFor(path, com.autessa.core.Keys.Reason.REACH, status == 403 ? message : null);
+    // is not about the key. Neither is a refused session: that is about the conversation.
+    if ((status == 401 || status == 403) && hint == null && isAutessaErrorBody(root) && !code.startsWith("SESSION_")) {
+      hint = com.autessa.core.Keys.keyHintFor(path, com.autessa.core.Keys.Reason.REACH, message, status);
     }
     if (status == 401 && hint == null && message.toLowerCase(Locale.ROOT).contains("invalid api key")) {
       hint = RESOURCE_KEY_HINT;

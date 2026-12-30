@@ -1,5 +1,6 @@
-# Publishes the com.autessa.cdk plugin to the Gradle Plugin Portal. Run it by hand (Actions > gradle-plugin >
-# Run workflow, picking the release tag) after the same version is published on Maven Central.
+# Publishes the com.autessa.cdk plugin to the Gradle Plugin Portal. The fallback only: release.yml already publishes
+# the plugin on its own once Maven Central serves the version. Run this by hand (Actions > gradle-plugin > Run
+# workflow, picking the release tag) only if that part of the release failed, for example after replacing the key.
 # Kept in autessa-oss (templates/release/autessa-java) and added to the public repo by `public_copy.py sync`.
 # Setup: autessa-oss docs/RELEASING.md.
 name: gradle-plugin
@@ -27,16 +28,33 @@ jobs:
           case "$V" in *SNAPSHOT*) echo "::error::$V is a SNAPSHOT; the Plugin Portal takes release versions only."; exit 1;; esac
           if [ "$GITHUB_REF_NAME" != "v$V" ]; then echo "::error::The tag is $GITHUB_REF_NAME, but the version is $V."; exit 1; fi
           if ! curl -sfI "https://repo1.maven.org/maven2/com/autessa/autessa-cdk/$V/autessa-cdk-$V.pom" >/dev/null; then
-            echo "::error::com.autessa:autessa-cdk:$V isn't on Maven Central yet. Publish it there first (release workflow, then Publish in the Central Portal)."; exit 1
+            echo "::error::com.autessa:autessa-cdk:$V isn't on Maven Central yet. The release workflow publishes it there first; run this once Central serves it."; exit 1
           fi
           if curl -sfIL "https://plugins.gradle.org/m2/com/autessa/cdk/com.autessa.cdk.gradle.plugin/$V/com.autessa.cdk.gradle.plugin-$V.pom" >/dev/null; then
             echo "com.autessa.cdk $V is already on the Plugin Portal; nothing to publish." | tee -a "$GITHUB_STEP_SUMMARY"
             echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          if [ -z "$GRADLE_PUBLISH_KEY" ] || [ -z "$GRADLE_PUBLISH_SECRET" ]; then
+            echo "::error::GRADLE_PUBLISH_KEY or GRADLE_PUBLISH_SECRET is missing from the release environment. Create an API key at https://plugins.gradle.org (your profile, API Keys) and set both secrets on the release environment (docs/RELEASING.md in autessa-oss)."
+            exit 1
+          fi
+        env:
+          GRADLE_PUBLISH_KEY: ${{ secrets.GRADLE_PUBLISH_KEY }}
+          GRADLE_PUBLISH_SECRET: ${{ secrets.GRADLE_PUBLISH_SECRET }}
       - name: Publish
         if: steps.version.outputs.skip != 'true'
         working-directory: gradle-plugin
-        run: ./gradlew --no-daemon publishPlugins   # the plugin reads the key and secret from the environment
+        run: |
+          # The plugin reads the key and secret from the environment, never the command line.
+          set -o pipefail
+          if ./gradlew --no-daemon publishPlugins 2>&1 | tee "$RUNNER_TEMP/publish-plugins.log"; then exit 0; fi
+          if grep -qiE '401|403|unauthori[sz]ed|forbidden|invalid.*(key|secret|credential)|(key|secret|credential).*invalid' "$RUNNER_TEMP/publish-plugins.log"; then
+            echo "::error::The Gradle Plugin Portal refused GRADLE_PUBLISH_KEY / GRADLE_PUBLISH_SECRET: the key is invalid or was revoked. Create a new API key at https://plugins.gradle.org (your profile, API Keys), replace both secrets on the release environment, then run this again."
+          else
+            echo "::error::publishPlugins failed (see the log above)."
+          fi
+          exit 1
         env:
           GRADLE_PUBLISH_KEY: ${{ secrets.GRADLE_PUBLISH_KEY }}
           GRADLE_PUBLISH_SECRET: ${{ secrets.GRADLE_PUBLISH_SECRET }}

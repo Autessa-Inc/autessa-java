@@ -25,7 +25,7 @@
        in every project that imports it. Keep the version equal to the parent's (versions:set updates both). -->
   <groupId>com.autessa</groupId>
   <artifactId>autessa-bom</artifactId>
-  <version>0.4.2</version>
+  <version>0.5.0</version>
   <packaging>pom</packaging>
 
   <name>Autessa BOM</name>
@@ -89,6 +89,11 @@
       </dependency>
       <dependency>
         <groupId>com.autessa</groupId>
+        <artifactId>autessa-webinars</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.autessa</groupId>
         <artifactId>autessa-evals</artifactId>
         <version>${project.version}</version>
       </dependency>
@@ -100,6 +105,11 @@
       <dependency>
         <groupId>com.autessa</groupId>
         <artifactId>autessa-bank</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.autessa</groupId>
+        <artifactId>autessa-connectors</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>
@@ -175,7 +185,11 @@
             <extensions>true</extensions>
             <configuration>
               <publishingServerId>central</publishingServerId>
-              <autoPublish>false</autoPublish>
+              <!-- The release workflow publishes on its own once the Portal validates the upload, and waits until
+                   it is published (at most an hour). The one human gate is the "release" environment approval. -->
+              <autoPublish>true</autoPublish>
+              <waitUntil>published</waitUntil>
+              <waitMaxTime>3600</waitMaxTime>
             </configuration>
           </plugin>
         </plugins>

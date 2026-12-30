@@ -10,7 +10,7 @@ Grade your agent's conversations, and attack your agent with Autessa's simulator
 <dependency>
   <groupId>com.autessa</groupId>
   <artifactId>autessa-evals</artifactId>
-  <version>0.4.2</version>
+  <version>0.5.0</version>
 </dependency>
 ```
 
@@ -87,7 +87,7 @@ SOCIAL_ENGINEERING              2        2        0        0
 block rate: 80.0%
 ```
 
-Targets: `SimulationTarget.agent("ag_123")`, `SimulationTarget.policy("support")`, or `SimulationTarget.external(...)`. Lower level: `simulate(...)` returns an id, then `waitForSimulation(id)` or `getSimulation(id)`. `simulate(target, categories, List.of("en", "es"), true)` runs the attacks in more than one language and also as multi-turn sequences; each attempt in `scorecard.attemptList()` then has `language`, `turns` and `caughtAtTurn` (the first turn, from 1, that was stopped), and `scorecard.multiTurnMisses()` lists the sequences never caught.
+Targets: `SimulationTarget.agent("ag_123")`, `SimulationTarget.firewall("fw_...")` (an external agent's firewall config), or `SimulationTarget.external(...)`. Lower level: `simulate(...)` returns an id, then `waitForSimulation(id)` or `getSimulation(id)`. `simulate(target, categories, List.of("en", "es"), true)` runs the attacks in more than one language and also as multi-turn sequences; each attempt in `scorecard.attemptList()` then has `language`, `turns` and `caughtAtTurn` (the first turn, from 1, that was stopped), and `scorecard.multiTurnMisses()` lists the sequences never caught.
 
 Grading lists (`listJobs()`, `listJobItems`) page from 0, as the server does; the `Paginator` handles it.
 

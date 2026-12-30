@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.autessa.core.errors.ApiConnectionException;
+import com.autessa.core.errors.AutessaTimeoutException;
 import com.autessa.core.errors.BudgetExceededException;
 import com.autessa.core.errors.RateLimitException;
 import com.autessa.core.errors.ServerException;
@@ -34,9 +35,12 @@ import com.autessa.core.testing.MockAutessaServer;
 import com.autessa.core.testing.RecordedRequest;
 import com.autessa.core.testing.Response;
 import com.fasterxml.jackson.databind.JsonNode;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -65,6 +69,18 @@ class AutessaClientTest {
     assertTrue(r.header("User-Agent").startsWith("autessa-java/"));
     assertTrue(r.header("User-Agent").endsWith("(firewall)"));
     assertNull(r.header("Idempotency-Key"), "GET has no idempotency key");
+  }
+
+  @Test
+  void readsAFirewallConfigNobodySavedAndWordsFromANewerServer() {
+    String config = "{\"config\":{\"autessaAgentId\":\"a1\",\"settings\":{},\"effective\":{\"status\":\"OFF\"},\"version\":0,"
+        + "\"companyVerificationMethods\":[\"AUTHENTICATOR_CODE\",\"BY_LETTER\"],\"warnings\":[{\"code\":\"NEW_ONE\"}],\"later\":1}}";
+    server.onJson("POST", "/clients/aaf/configs/get", config);
+    AutessaClient client = server.clientBuilder().apiKey("abc:def").build();
+    assertEquals(config, client.post("/clients/aaf/configs/get", Map.of("autessaAgentId", "a1"), JsonNode.class).toString());
+    server.onJson("POST", "/clients/aaf/verification-settings/get", "{\"effective\":{\"methods\":[\"BY_LETTER\"]},\"later\":1}");
+    assertEquals(java.util.List.of("BY_LETTER"), client.post("/clients/aaf/verification-settings/get", Map.of(),
+        com.autessa.generated.model.VerificationSettingsResponse.class).getEffective().getMethods());
   }
 
   @Test
@@ -228,6 +244,38 @@ class AutessaClientTest {
     assertEquals(0, e.getStatus());
     assertEquals("CONNECTION_ERROR", e.getCode());
     server = MockAutessaServer.start(); // for tearDown
+  }
+
+  @Test
+  void aTotalTimeoutCoversEveryTryAndTheWaitsBetweenThem() throws Exception {
+    // It takes every connection and never answers.
+    try (ServerSocket silent = new ServerSocket(0, 200, InetAddress.getLoopbackAddress())) {
+      AtomicInteger waits = new AtomicInteger();
+      AutessaClient c = AutessaClient.builder().apiKey("k:s").environment(n -> null).maxAttempts(100)
+          .baseUrl("http://127.0.0.1:" + silent.getLocalPort()).timeout(Duration.ofMillis(100))
+          .sleeper(d -> waits.incrementAndGet()).build();
+      long began = System.nanoTime();
+      AutessaTimeoutException e = assertThrows(AutessaTimeoutException.class, () -> c.execute(ApiRequest.get("/x")
+          .options(RequestOptions.builder().totalTimeout(Duration.ofSeconds(9)).build()).build()));
+      assertTrue(e.getMessage().contains("in time"), e.getMessage());
+      assertTrue(Duration.ofNanos(System.nanoTime() - began).compareTo(Duration.ofSeconds(20)) < 0);
+      assertTrue(waits.get() > 0);
+      // One try may not take longer than what is left either.
+      AutessaClient patient = AutessaClient.builder().apiKey("k:s").environment(n -> null).baseUrl(c.baseUrl()).build();
+      began = System.nanoTime();
+      assertThrows(AutessaTimeoutException.class, () -> patient.execute(ApiRequest.get("/x")
+          .options(RequestOptions.builder().totalTimeout(Duration.ofMillis(200)).build()).build()));
+      assertTrue(Duration.ofNanos(System.nanoTime() - began).compareTo(Duration.ofSeconds(10)) < 0);
+    }
+  }
+
+  @Test
+  void givesUpWithTheLastAnswerWhenThereIsNoTimeLeftToWait() {
+    server.on("GET", "/x", Response.json(503, "{\"errors\":[\"busy\"]}").withHeader("Retry-After", "20"));
+    ServerException e = assertThrows(ServerException.class, () -> server.client().execute(ApiRequest.get("/x")
+        .options(RequestOptions.builder().totalTimeout(Duration.ofSeconds(5)).build()).build()));
+    assertEquals("busy", e.getErrorMessage());
+    assertEquals(List.of(), server.sleeps());
   }
 
   @Test

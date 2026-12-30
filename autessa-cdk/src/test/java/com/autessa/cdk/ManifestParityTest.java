@@ -99,9 +99,7 @@ class ManifestParityTest {
             Map.of("column", "ownerEmail", "equals", "{{principal.email}}"), support);
     Tool lookup = p.tool("LookupOrder").source("tools/lookup-order.as").secrets(secret);
     McpServer mcp = p.mcpServer("Docs").url("https://mcp.example.test").authSecret(secret);
-    FirewallPolicy strict = p.firewallPolicy("Strict").set("mode", "ENFORCE");
-    Agent agent = p.agent("SupportAgent").instructions("Help.").tools(lookup).knowledge(faq).mcpServer(mcp)
-        .firewallPolicy(strict);
+    Agent agent = p.agent("SupportAgent").instructions("Help.").tools(lookup).knowledge(faq).mcpServer(mcp);
     Manager desk = p.manager("Desk").agents(agent);
     p.trigger("OnNewFaq").table(faq).on("ROW_INSERTED").runTool(lookup);
     p.scheduledEvent("Nightly").target(desk).cron("0 2 * * *");
@@ -112,7 +110,7 @@ class ManifestParityTest {
     // The same edges, in the same order, as the JavaScript SDK writes for this project.
     assertEquals(json("""
         {"Faq":["SupportTeam"],"LookupOrder":["CrmToken"],"Docs":["CrmToken"],
-         "SupportAgent":["LookupOrder","Docs","Faq","Strict"],"Desk":["SupportAgent"],"Nightly":["Desk"],
+         "SupportAgent":["LookupOrder","Docs","Faq"],"Desk":["SupportAgent"],"Nightly":["Desk"],
          "Inbound":["SupportAgent"],"MainLine":["SupportAgent"]}"""), deps);
     assertFalse(deps.has("OnNewFaq"), "the deploy applies triggers with their table");
     assertFalse(deps.has("SupportCanEditFaq"), "nor grants");

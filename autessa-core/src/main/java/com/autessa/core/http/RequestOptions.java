@@ -24,16 +24,19 @@ import java.util.Map;
 /** Per-call overrides. Every field is optional. */
 public final class RequestOptions {
 
-  private static final RequestOptions NONE = new RequestOptions(null, null, null, Map.of());
+  private static final RequestOptions NONE = new RequestOptions(null, null, null, null, Map.of());
 
   private final String idempotencyKey;
   private final Duration timeout;
+  private final Duration totalTimeout;
   private final Integer maxAttempts;
   private final Map<String, String> headers;
 
-  private RequestOptions(String idempotencyKey, Duration timeout, Integer maxAttempts, Map<String, String> headers) {
+  private RequestOptions(String idempotencyKey, Duration timeout, Duration totalTimeout, Integer maxAttempts,
+      Map<String, String> headers) {
     this.idempotencyKey = idempotencyKey;
     this.timeout = timeout;
+    this.totalTimeout = totalTimeout;
     this.maxAttempts = maxAttempts;
     this.headers = Collections.unmodifiableMap(headers);
   }
@@ -51,8 +54,14 @@ public final class RequestOptions {
     return idempotencyKey;
   }
 
+  /** The longest one try may take, or {@code null} for the client's own. */
   public Duration timeout() {
     return timeout;
+  }
+
+  /** The longest the whole request may take, with its tries and the waits between them, or {@code null} for no such limit. */
+  public Duration totalTimeout() {
+    return totalTimeout;
   }
 
   public Integer maxAttempts() {
@@ -66,6 +75,7 @@ public final class RequestOptions {
   public static final class Builder {
     private String idempotencyKey;
     private Duration timeout;
+    private Duration totalTimeout;
     private Integer maxAttempts;
     private final Map<String, String> headers = new LinkedHashMap<>();
 
@@ -75,8 +85,15 @@ public final class RequestOptions {
       return this;
     }
 
+    /** The longest one try may take. Default: the client's own timeout. */
     public Builder timeout(Duration timeout) {
       this.timeout = timeout;
+      return this;
+    }
+
+    /** The longest the whole request may take, with its tries and the waits between them. Default: no such limit. */
+    public Builder totalTimeout(Duration totalTimeout) {
+      this.totalTimeout = totalTimeout;
       return this;
     }
 
@@ -91,7 +108,7 @@ public final class RequestOptions {
     }
 
     public RequestOptions build() {
-      return new RequestOptions(idempotencyKey, timeout, maxAttempts, new LinkedHashMap<>(headers));
+      return new RequestOptions(idempotencyKey, timeout, totalTimeout, maxAttempts, new LinkedHashMap<>(headers));
     }
   }
 }

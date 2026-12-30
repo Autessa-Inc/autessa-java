@@ -42,9 +42,9 @@ import org.springframework.ai.tool.definition.ToolDefinition;
  *     .call().content();
  * }</pre>
  *
- * <p>The list is fetched on first use. Put {@code autessa.sessionId} in the tool context to group
- * calls into one session for the firewall. Tool errors come back to the model as {@code {"error":
- * "..."}} so it can recover.
+ * <p>The list is fetched on first use. In a chat call that the firewall advisor handles, the external agent's firewall
+ * config applies to them. Without the advisor there is no firewall: put {@code autessa.sessionId} in the tool context to
+ * tie the calls to a conversation. Tool errors come back to the model as {@code {"error": "..."}} so it can recover.
  */
 public class AutessaToolCallbackProvider implements ToolCallbackProvider {
 
@@ -139,8 +139,9 @@ public class AutessaToolCallbackProvider implements ToolCallbackProvider {
       try {
         JsonNode input = toolInput == null || toolInput.isBlank() ? MAPPER.createObjectNode() : MAPPER.readTree(toolInput);
         AgentTools.ToolResult r = tools.call(definition.name(), input, sessionId);
-        if (r.isError()) {
-          return error(r.output().isTextual() ? r.output().asText() : r.output().toString());
+        if (r.isError() || r.stopped() != null) {
+          JsonNode said = r.output().path("error").isTextual() ? r.output().get("error") : r.output();
+          return error(said.isTextual() ? said.asText() : said.toString());
         }
         return r.output().isTextual() ? r.output().asText() : MAPPER.writeValueAsString(r.output());
       } catch (AutessaException e) {

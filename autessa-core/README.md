@@ -10,7 +10,7 @@ The Autessa client that every feature library is built on: your key, retries, ty
 <dependency>
   <groupId>com.autessa</groupId>
   <artifactId>autessa-core</artifactId>
-  <version>0.4.2</version>
+  <version>0.5.0</version>
 </dependency>
 ```
 
@@ -35,7 +35,7 @@ import com.autessa.generated.model.FirewallEventsResponse;
 
 AutessaClient client = AutessaClient.fromEnv();
 FirewallEventsResponse events = client.execute(
-    ApiRequest.get("/clients/aaf/events").query("limit", 5).build(),
+    ApiRequest.post("/clients/aaf/events").json(Map.of("limit", 5)).build(),
     FirewallEventsResponse.class);
 System.out.println(events.getEvents().size() + " recent firewall events");
 ```
@@ -175,6 +175,8 @@ AgentTools tools = new AgentTools(client);
 tools.list().forEach(t -> System.out.println(t.getName()));
 JsonNode out = tools.invoke("drive_search", Map.of("query", "refund policy"));
 ```
+
+`invoke` throws a `ToolInvocationException` when the tool reports an error, or when the call was stopped (`getStopped()` says why). To run a tool for an external agent, under its firewall config, use `firewall.runAutessaTool(...)` in [autessa-firewall](../autessa-firewall/README.md#autessas-own-tools): it starts the session and asks the person to verify for you. The plain call takes `firewallId`, `subjectId`, `voice` and an already signed `sessionId` in `AgentTools.InvokeOptions`.
 
 ### Generated models
 

@@ -44,6 +44,8 @@ public final class Tool extends Construct {
   private Object outputSchema;
   private final Map<String, Object> properties = new LinkedHashMap<>();
   private AuthGate authGate;
+  private ObjectNode disclosure;
+  private ObjectNode toolCallChecks;
   private String toolType;
   private List<String> required = List.of();
   private List<String> optional = List.of();
@@ -101,9 +103,43 @@ public final class Tool extends Construct {
 
   /** Verify before use: an agent runs this tool only after the person proves who they are. */
   public Tool authGate(AuthGate gate) {
+    refuse("authGate", gate.toManifest(new ObjectMapper()));
     gate.check(logicalId());
     this.authGate = gate;
     return this;
+  }
+
+  /**
+   * "Sensitive records": whether the tool returns sensitive data, and how its records are counted, for example {@code
+   * Map.of("returnsSensitiveData", "YES")}.
+   *
+   * <p>Like {@link #authGate} and {@link #toolCallChecks}, it counts as soon as it is deployed, for every agent that uses the tool. Left
+   * out, what is set in the tenant stays; taken out of a project that had it, it goes back to its default.
+   */
+  public Tool disclosure(Map<String, ?> settings) {
+    this.disclosure = protection("disclosure", settings);
+    return this;
+  }
+
+  /**
+   * What is looked for each time the tool is called, for every agent that uses it and whose firewall is on, for example {@code
+   * Map.of("promptInjectionInResults", "BLOCK")}.
+   */
+  public Tool toolCallChecks(Map<String, ?> settings) {
+    this.toolCallChecks = protection("toolCallChecks", settings);
+    return this;
+  }
+
+  private ObjectNode protection(String block, Map<String, ?> settings) {
+    ObjectNode out = FirewallChecks.tree("Tool " + logicalId() + ": " + block + ".", settings, new ObjectMapper());
+    refuse(block, out);
+    return out;
+  }
+
+  private void refuse(String block, ObjectNode settings) {
+    ObjectNode tool = settings.objectNode();
+    tool.set(block, settings);
+    FirewallChecks.refuse("", FirewallChecks.toolProblems("Tool " + logicalId(), tool));
   }
 
   /** Built-in tool types: takes this optional setting as an argument too. */
@@ -182,6 +218,12 @@ public final class Tool extends Construct {
     }
     if (authGate != null) {
       tool.set("authGate", authGate.toManifest(m));
+    }
+    if (disclosure != null) {
+      tool.set("disclosure", disclosure.deepCopy());
+    }
+    if (toolCallChecks != null) {
+      tool.set("toolCallChecks", toolCallChecks.deepCopy());
     }
     n.set("tool", tool);
     if (source != null) {

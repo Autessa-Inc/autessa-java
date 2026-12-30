@@ -13,11 +13,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package com.autessa.firewall;
 
 import com.autessa.generated.model.InspectResponse;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.databind.JsonNode;
 
 /**
  * The firewall's verdict on one check: what every {@code check*} call and {@link Firewall#inspect} return.
@@ -34,13 +34,15 @@ public class InspectResult extends InspectResponse {
   /** The phase this was checked at, set by {@link Firewall#inspect}; not part of the response. */
   @JsonIgnore private transient String checkedPhase;
 
+  @JsonIgnore private transient JsonNode json;
+
   /**
    * What to do with this step: see {@link Firewall#decide}.
    *
-   * @param canWaitFor what you can wait for before checking the step again. A hold you can't wait for is a BLOCK
+   * @param can what your code can do. A step that needs anything else is stopped
    */
-  public Decision decide(Decision.Wait... canWaitFor) {
-    return Firewall.decide(this, null, canWaitFor);
+  public Decision decide(Decision.Can... can) {
+    return Firewall.decide(this, null, can);
   }
 
   /** True when the step must not go ahead as it is: see {@link Firewall#stops(InspectResponse)}. */
@@ -54,7 +56,17 @@ public class InspectResult extends InspectResponse {
     return checkedPhase;
   }
 
-  void checkedAt(String phase) {
+  /**
+   * The server's whole answer as it came, with the fields this version doesn't know. The decision is made from it. Null
+   * when this didn't come from {@link Firewall}.
+   */
+  @JsonIgnore
+  public JsonNode json() {
+    return json;
+  }
+
+  void checkedAt(String phase, JsonNode answer) {
     this.checkedPhase = phase;
+    this.json = answer;
   }
 }

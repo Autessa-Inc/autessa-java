@@ -225,16 +225,16 @@ class PrimitivesTest {
     Project p = Project.create("gate");
     Tool verifier = p.listMethodsTool("check-caller");
     p.revokeMethodTool("get-balance").authGate(AuthGate.appRecord(verifier)
-        .field("pin", "Key in your PIN", 6, 6).field("note", "Anything else").subjectArg("customerId").freshnessMinutes(15));
+        .field("pin", "Key in your PIN", 6, 6).field("note", "Anything else").subjectArg("customerId").verifiedForMinutes(15));
     JsonNode g = manifest(p).at("/resources/tools/1/tool/authGate");
-    assertTrue(g.path("enabled").asBoolean());
+    assertEquals("ON", g.path("status").asText());
     assertEquals("APP_RECORD", g.at("/methods/0").asText());
     assertEquals("check-caller", g.path("verifierToolId").asText());
     assertEquals("pin", g.at("/verifyFields/0/name").asText());
     assertEquals(6, g.at("/verifyFields/0/minDigits").asInt());
     assertFalse(g.at("/verifyFields/1").has("minDigits"));
     assertEquals("customerId", g.path("subjectArg").asText());
-    assertEquals(15, g.path("freshnessMinutes").asInt());
+    assertEquals(15, g.path("verifiedForMinutes").asInt());
   }
 
   @Test
@@ -242,19 +242,29 @@ class PrimitivesTest {
     Project p = Project.create("gate");
     Tool v = p.listMethodsTool("v");
     Tool t = p.revokeMethodTool("t");
-    assertThrows(IllegalArgumentException.class, () -> t.authGate(AuthGate.appRecord(v)));
+    java.util.function.Function<AuthGate, String> refused =
+        g -> assertThrows(IllegalArgumentException.class, () -> t.authGate(g)).getMessage();
+    assertEquals("Tool t: authGate needs verifyFields with APP_RECORD: what the caller keys in.", refused.apply(AuthGate.appRecord(v)));
+    assertEquals("Tool t: authGate needs verifierTool with APP_RECORD.", refused.apply(AuthGate.methods("APP_RECORD").field("x", "p")));
     AuthGate tooMany = AuthGate.appRecord(v);
     for (int i = 0; i < 5; i++) {
       tooMany.field("f" + i, "p");
     }
-    assertThrows(IllegalArgumentException.class, () -> t.authGate(tooMany));
-    assertThrows(IllegalArgumentException.class, () -> t.authGate(AuthGate.appRecord(v).field("1x", "p")));
-    assertThrows(IllegalArgumentException.class, () -> t.authGate(AuthGate.appRecord(v).field("x", "p", 9, 3)));
-    assertThrows(IllegalArgumentException.class, () -> t.authGate(AuthGate.methods("TOTP").subjectArg("x")));
-    assertThrows(IllegalArgumentException.class, () -> t.authGate(AuthGate.methods("SMS")));
-    assertThrows(IllegalArgumentException.class, () -> t.authGate(AuthGate.methods("PASSPHRASE")));
-    assertThrows(IllegalArgumentException.class, () -> t.authGate(AuthGate.companyMethods().freshnessMinutes(2000)));
-    t.authGate(AuthGate.methods("TOTP").freshnessMinutes(30));
+    assertEquals("Tool t: authGate.verifyFields can have at most 4 entries.", refused.apply(tooMany));
+    assertEquals("Tool t: each authGate.verifyFields entry needs a name (letters, digits, _) and a prompt.",
+        refused.apply(AuthGate.appRecord(v).field("1x", "p")));
+    assertEquals("Tool t: authGate.verifyFields \"x\" takes between 1 and 32 digits.",
+        refused.apply(AuthGate.appRecord(v).field("x", "p", 9, 3)));
+    assertEquals("Tool t: authGate.subjectArg works with APP_RECORD.",
+        refused.apply(AuthGate.methods("AUTHENTICATOR_CODE").subjectArg("x")));
+    assertEquals("Tool t: authGate.methods[0] must be AUTHENTICATOR_CODE, APPROVE_ON_PHONE, WORD_OF_THE_DAY, PASSPHRASE or APP_RECORD, "
+        + "not \"SMS\".", refused.apply(AuthGate.methods("SMS")));
+    assertEquals("Tool t: authGate.methods is empty. Leave it out for the usual methods.", refused.apply(AuthGate.methods()));
+    assertEquals("Tool t: authGate needs passphrase with PASSPHRASE: its name, never the phrase itself.",
+        refused.apply(AuthGate.methods("PASSPHRASE")));
+    assertEquals("Tool t: authGate.verifiedForMinutes must be 1 to 1440.", refused.apply(AuthGate.on().verifiedForMinutes(2000)));
+    t.authGate(AuthGate.methods("AUTHENTICATOR_CODE").verifiedForMinutes(30));
+    t.authGate(AuthGate.on().status("{{gate}}").verifiedForMinutes("{{minutes}}"));
   }
 
   @Test

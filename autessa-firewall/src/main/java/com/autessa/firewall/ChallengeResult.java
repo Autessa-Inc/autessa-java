@@ -13,27 +13,79 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package com.autessa.firewall;
 
-import com.autessa.generated.model.FirewallChallengeVerifyResponse;
+/** What {@link Firewall#handleChallenge} found. It never includes the answer. */
+public final class ChallengeResult {
 
-/**
- * What {@link Firewall#handleChallenge} returns: the API's {@link FirewallChallengeVerifyResponse} ({@code
- * getStatus()}, {@code getAttemptsLeft()}), plus {@link #passed()} and {@link #locked()}.
- */
-public class ChallengeResult extends FirewallChallengeVerifyResponse {
+  private final String challengeId;
+  private final String status;
+  private final boolean expired;
+  private final Integer attemptsLeft;
+  private final String until;
+  private final String reason;
 
-  /**
-   * True when the answer was accepted. Then run the original check again and do what its new verdict says; don't run
-   * the step on this alone.
-   */
-  public boolean passed() {
-    return getStatus() == StatusEnum.PASSED;
+  ChallengeResult(String challengeId, String status, boolean expired, Integer attemptsLeft, String until, String reason) {
+    this.challengeId = challengeId;
+    this.status = status;
+    this.expired = expired;
+    this.attemptsLeft = attemptsLeft;
+    this.until = until;
+    this.reason = reason;
   }
 
-  /** True when verification is paused for this conversation after too many wrong answers. */
+  /**
+   * True when the answer was accepted. Then run the original check again (the same {@code check*} call, with the same
+   * conversation id) and do what its new verdict says. Passing doesn't by itself allow the step.
+   */
+  public boolean passed() {
+    return !expired && "PASSED".equals(status);
+  }
+
+  /** True after too many wrong answers: the person can't verify with this agent until {@link #getUntil()}. Don't ask again. */
   public boolean locked() {
-    return getStatus() == StatusEnum.LOCKED;
+    return !expired && "LOCKED".equals(status);
+  }
+
+  /** True when it couldn't be answered any more. Check the step again for a new challenge. */
+  public boolean expired() {
+    return expired;
+  }
+
+  /**
+   * {@code PASSED}, {@code FAILED}, {@code LOCKED}, {@code PENDING} or {@code EXPIRED}. One this version doesn't know
+   * means that they didn't pass.
+   */
+  public String getStatus() {
+    return status;
+  }
+
+  /** Wrong answers left before the person is locked out, or {@code null} when the server doesn't say. */
+  public Integer getAttemptsLeft() {
+    return attemptsLeft;
+  }
+
+  /**
+   * With {@code FAILED}: {@code CODE_ALREADY_USED} when the authenticator code was right but used before, so have them wait for the
+   * next one. Else {@code null}.
+   */
+  public String getReason() {
+    return reason;
+  }
+
+  /** When a lockout ends (an ISO time), or {@code null}. */
+  public String getUntil() {
+    return until;
+  }
+
+  /** The challenge that was answered. */
+  public String getChallengeId() {
+    return challengeId;
+  }
+
+  @Override
+  public String toString() {
+    return "ChallengeResult[challengeId=" + challengeId + ", status=" + status + ", attemptsLeft=" + attemptsLeft
+        + ", until=" + until + "]";
   }
 }

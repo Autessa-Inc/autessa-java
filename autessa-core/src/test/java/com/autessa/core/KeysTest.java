@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.autessa.core.errors.AuthException;
+import com.autessa.core.errors.AutessaException;
 import com.autessa.core.errors.PermissionException;
 import com.autessa.core.errors.ServerException;
 import com.autessa.core.testing.MockAutessaServer;
@@ -92,15 +93,27 @@ class KeysTest {
   }
 
   @Test
+  void webinarsTakeAKeyThatActsAsAPersonWithTheWebinarsPermission() {
+    Keys.KeyRequirement r = Keys.keyRequirementFor("/clients/webinars/save");
+    assertEquals("Webinars", r.feature());
+    assertEquals(Keys.KeyKind.DEVELOPER, r.key());
+    String hint = Keys.keyHintFor("/clients/webinars/list");
+    assertTrue(hint.startsWith("This key can't manage webinars (Webinars)."), hint);
+    assertTrue(hint.contains("Webinars turned on"), hint);
+    assertTrue(hint.contains("Webinars permission"), hint);
+    assertTrue(hint.contains("create a new one"), hint);
+  }
+
+  @Test
   void refusedKeysGetTheHintAndKeepTheServerMessage() {
     try (MockAutessaServer server = MockAutessaServer.start()) {
-      server.on("POST", "/clients/phone/numbers", Response.json(403, "{\"errors\":[\"Missing permission PHONE_MANAGE\"]}"));
+      server.on("POST", "/clients/phone/numbers", Response.json(403, "{\"errors\":[\"Not allowed\"]}"));
       server.on("GET", "/clients/aaf/events", Response.json(401, "{\"error\":{\"code\":\"X\",\"message\":\"No\",\"hint\":\"Server hint\"}}"));
       server.on("GET", "/clients/aaf/dashboard", Response.json(500, "{}"));
       AutessaClient client = server.clientBuilder().apiKey("k:s").maxAttempts(1).build();
 
       PermissionException p = assertThrows(PermissionException.class, () -> client.post("/clients/phone/numbers", "{}", JsonNode.class));
-      assertEquals("Missing permission PHONE_MANAGE", p.getErrorMessage());
+      assertEquals("Not allowed", p.getErrorMessage());
       assertTrue(p.getHint().startsWith("This key can't manage phone numbers (Phone)."), p.getHint());
       assertTrue(p.getHint().contains("made by a company admin"), p.getHint());
       assertTrue(p.getMessage().contains("Hint: This key can't manage phone numbers"), p.getMessage());
@@ -111,6 +124,27 @@ class KeysTest {
       ServerException s = assertThrows(ServerException.class, () -> client.get("/clients/aaf/dashboard", JsonNode.class));
       assertNull(s.getHint(), "only 401 and 403 get a key hint");
     }
+  }
+
+  @Test
+  void noKeyHintWhenTheMessageAlreadySaysWhatIsWrong() {
+    try (MockAutessaServer server = MockAutessaServer.start()) {
+      server.on("POST", "/clients/aaf/inspect",
+          Response.json(403, "{\"errors\":[\"This API key doesn't have AAF_CONFIG_MANAGE, which this API needs.\"]}"),
+          Response.json(401, "{\"errors\":[\"API Key is disabled.\"]}"),
+          Response.json(403, "{\"errorCode\":\"SESSION_SUBJECT_MISMATCH\",\"errorMessage\":\"Another subjectId.\"}"),
+          Response.json(401, "{\"errors\":[\"Invalid API Key.\"]}"));
+      for (int n = 0; n < 3; n++) {
+        assertNull(assertThrows(AutessaException.class,
+            () -> server.client().post("/clients/aaf/inspect", "{}", JsonNode.class)).getHint());
+      }
+      // A wrong key is to be checked, not replaced.
+      assertEquals("The key is wrong, or it was deleted. Use the whole key, <keyId>:<secret>. Set it as AUTESSA_API_KEY, or"
+              + " pass apiKey(...) to the client builder.",
+          assertThrows(AuthException.class, () -> server.client().post("/clients/aaf/inspect", "{}", JsonNode.class)).getHint());
+    }
+    assertTrue(Keys.keyHintFor("/clients/deploy/apply", Keys.Reason.REACH, "Invalid API Key.")
+        .startsWith("The key is wrong, or it was deleted. Use the whole key. Set it in"));
   }
 
   @Test

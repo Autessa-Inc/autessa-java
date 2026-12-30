@@ -72,6 +72,24 @@ class MojoTest {
     assertTrue(Files.isRegularFile(dir.resolve(".autessa/manifest.json")));
   }
 
+  /** A project with a firewall setting that isn't one. */
+  public static final class Mistake implements com.autessa.cdk.AutessaProject {
+    @Override
+    public com.autessa.cdk.Project define() {
+      var p = com.autessa.cdk.Project.create("demo");
+      p.agent("A").firewall(Map.of("status", "MAYBE"));
+      return p;
+    }
+  }
+
+  @Test
+  void aMistakeInTheProjectClassFailsTheBuildWithItsMessageOnly() {
+    BuildMojo build = configure(new BuildMojo());
+    build.projectClass = Mistake.class.getName();
+    MojoFailureException e = assertThrows(MojoFailureException.class, build::execute);
+    assertEquals("Agent A, firewall: status must be ON or OFF, not \"MAYBE\".", e.getMessage());
+  }
+
   @Test
   void diffGoalFailsOnWidensWhenAsked() throws Exception {
     server.onJson("GET", "/clients/deploy/files/missing", "{\"missing\":[]}");

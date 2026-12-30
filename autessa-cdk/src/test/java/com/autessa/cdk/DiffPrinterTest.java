@@ -65,6 +65,17 @@ class DiffPrinterTest {
   }
 
   @Test
+  void namesWhatStaysWithoutPrune() throws Exception {
+    String out = DiffPrinter.print("dev", preview("{\"changes\":["
+        + "{\"logicalId\":\"ShopBot\",\"kind\":\"externalAgents\",\"action\":\"NOOP\","
+        + "\"note\":\"Removed from the project; kept because prune is off.\"},"
+        + "{\"logicalId\":\"Faq\",\"kind\":\"tables\",\"action\":\"NOOP\"}]}"));
+    assertTrue(out.contains("only when prune is set:\n  - externalAgents ShopBot\n"), out);
+    assertFalse(out.contains("Faq"), out);
+    assertFalse(DiffPrinter.print("dev", preview("{\"changes\":[]}")).contains("prune"));
+  }
+
+  @Test
   void computesWidensWhenTheServerLeavesItOut() throws Exception {
     PreviewResponse p =
         preview(

@@ -18,9 +18,11 @@ Install: the BOM `com.autessa:autessa-bom` plus features such as `com.autessa:au
 - autessa-rag/README.md
 - autessa-messaging/README.md
 - autessa-phone/README.md
+- autessa-webinars/README.md
 - autessa-evals/README.md
 - autessa-approvals/README.md
 - autessa-bank/README.md
+- autessa-connectors/README.md
 - autessa-cards/README.md
 - autessa-agents/README.md
 - autessa-synth/README.md
@@ -33,12 +35,11 @@ Install: the BOM `com.autessa:autessa-bom` plus features such as `com.autessa:au
 ## Conventions
 - Install: import com.autessa:autessa-bom, then add features without versions, or com.autessa:autessa-sdk for all.
 - Key: the AUTESSA_API_KEY environment variable. Which key works for which library: README.md#keys. The CDK uses deploy keys (AUTESSA_DEPLOY_KEY_<STAGE>).
-- Firewall: checkInput, checkOutput, checkToolCall, checkToolResult, checkToolDefinitions, checkVoice; verdict.stops().
 - Server: https://api.autessa.com, or AUTESSA_BASE_URL.
 - Extra headers for a proxy or gateway in front of the API: AUTESSA_EXTRA_HEADERS, a JSON object of names to values, or the client builder's `.headers(Map)`.
-- Until a company has a firewall policy nothing is checked: the action is ALLOW and `getWarnings()` says so.
-- Follow `verdict.decide()` (proceed, reply, toolResult, withheldTools, hold) instead of comparing actions. After a passed challenge, run the same check again and follow the new verdict.
-- Pass your own conversation id (8 bytes or more, no placeholder) and the same `subjectId` on every check. The library gets the signed session id.
+- Firewall (autessa-firewall): every check needs the external agent's firewallId (AUTESSA_FIREWALL_ID, or `withFirewallId(id)`), your own conversation id (8 bytes or more, not a placeholder) and the person's subjectId from your server, never from the model or the browser. Follow `verdict.decide()`; anything unknown stops. For tool calls use `runTool`, which checks the call, asks the person to verify, runs the tool once with the arguments it may have, and checks the result. For tool lists use `toolsToOffer`. A new firewall config only records (MONITOR).
+- Firewall in the CDK (autessa-cdk): each agent has its own config, `p.agent(id).firewall(Map.of("userInputs", Map.of("promptInjection", "BLOCK")))`. `p.externalAgent("VoiceBot").firewall(...)` is an agent in your own app; its firewallId is `{{ref:VoiceBot}}`. `.tool(tool, "WAIT_FOR_APPROVAL")` says what an agent may do with a tool; `authGate`, `disclosure` and `toolCallChecks` go on the Tool; company-wide verification in `p.companyFirewallSettings(id, Map)`. FirewallPolicy is gone. A passphrase is only named, never written in a project.
+- Spring AI: the advisor of autessa-spring-boot-starter does all of this. Set autessa.firewall.firewall-id and pass SESSION_ID and SUBJECT_ID as advisor params.
 - To act on alerts, poll `events(...)` from a separate job with its own `AAF_MONITOR` key.
 
 ## Related

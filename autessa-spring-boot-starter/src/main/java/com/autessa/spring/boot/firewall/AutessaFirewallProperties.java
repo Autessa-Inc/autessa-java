@@ -26,7 +26,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * {@code autessa.firewall.*} settings.
  *
  * <pre>
- * autessa.firewall.policy-name=support
+ * autessa.firewall.firewall-id=fw_...            # or the AUTESSA_FIREWALL_ID environment variable
  * autessa.firewall.advisor.missing-session=refuse # or per-call: with no conversation id, check each call on its own
  * autessa.firewall.advisor.auto-apply=true       # add the advisor to every auto-configured ChatClient
  * autessa.firewall.advisor.blocked-message=Sorry, I can't help with that.
@@ -35,11 +35,11 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "autessa.firewall")
 public class AutessaFirewallProperties {
 
-  /** The firewall policy to use. When empty, your company's default policy applies. */
-  private String policyName;
-
-  /** The name your tools are sent under, so a policy's settings for one tool find it. Defaults to spring.application.name. */
-  private String toolServer;
+  /**
+   * Which external agent this app is: its firewall config in Autessa decides. Autessa makes the ID when you create the
+   * agent. Defaults to the AUTESSA_FIREWALL_ID environment variable. Every check needs one.
+   */
+  private String firewallId;
 
   /**
    * Your session secret from the Autessa dashboard. With it, conversation ids are signed in this app; without it,
@@ -52,20 +52,12 @@ public class AutessaFirewallProperties {
 
   private final Advisor advisor = new Advisor();
 
-  public String getPolicyName() {
-    return policyName;
+  public String getFirewallId() {
+    return firewallId;
   }
 
-  public void setPolicyName(String policyName) {
-    this.policyName = policyName;
-  }
-
-  public String getToolServer() {
-    return toolServer;
-  }
-
-  public void setToolServer(String toolServer) {
-    this.toolServer = toolServer;
+  public void setFirewallId(String firewallId) {
+    this.firewallId = firewallId;
   }
 
   public String getSessionSecret() {
@@ -114,34 +106,42 @@ public class AutessaFirewallProperties {
      */
     private boolean inspectStreamedResponse = true;
 
-    /** Check each tool call (TOOL_CALL) before the tool runs; a stopped call doesn't run. */
-    private boolean inspectToolCalls = true;
+    /**
+     * Check each tool call before the tool runs (TOOL_CALL), and what it returns before the model sees it (TOOL_RESULT).
+     */
+    private boolean inspectTools = true;
 
-    /** Check what each tool returns (TOOL_RESULT) before the model sees it; a stopped result is withheld. */
-    private boolean inspectToolResults = true;
+    /** Leave the tools out of a request that the agent's settings withhold (TOOL_DEFINITIONS), and check them at startup. */
+    private boolean inspectToolDefinitions = true;
+
+    /**
+     * The MCP server of a tool, by the tool's name (for example {@code search_docs=files}), as the agent's firewall config
+     * names it. Leave out your app's own tools.
+     */
+    private Map<String, String> toolServers = new LinkedHashMap<>();
 
     /**
      * Names of tools that need a verified person (for example {@code refund, export_customers}). Like the two settings
-     * below, this can only add protection: when the policy has a setting for the tool, the policy's is used.
+     * below, this can only add protection: what the agent's config says about the tool comes first.
      */
     private Set<String> gatedTools = new LinkedHashSet<>();
 
-    /** Names of tools that return sensitive records, for the policy's disclosure limits. */
+    /** Names of tools that return sensitive records, for the agent's limits on them. */
     private Set<String> sensitiveTools = new LinkedHashSet<>();
 
     /** The kind of a tool by its name (for example {@code send_invoice=SEND_EMAIL}), for the checks on data leaving. */
     private Map<String, String> toolTypes = new LinkedHashMap<>();
 
-    /** Check tool definitions (TOOL_DEFINITIONS) when a request carries tools, and at startup. */
-    private boolean inspectToolDefinitions = true;
-
-    /** When Autessa can't be reached or fails: true lets the request through, false (the default) blocks it. */
+    /**
+     * When Autessa can't be reached or fails: true goes on without a check, false (the default) stops
+     * the step. It never applies to a refusal, or to a step or a result that was already held.
+     */
     private boolean failOpen = false;
 
     /** What to do when a request has no conversation id: refuse (the default) or per-call. */
     private MissingSession missingSession = MissingSession.REFUSE;
 
-    /** What the user sees when a message or reply is stopped and the policy has no reply of its own. */
+    /** What the user sees when a message or reply couldn't be checked. For a stopped one, Autessa sends the text. */
     private String blockedMessage = "Sorry, I can't help with that request.";
 
     /** Advisor order. The default runs it before memory and other advisors. */
@@ -179,20 +179,20 @@ public class AutessaFirewallProperties {
       this.inspectStreamedResponse = inspectStreamedResponse;
     }
 
-    public boolean isInspectToolCalls() {
-      return inspectToolCalls;
+    public boolean isInspectTools() {
+      return inspectTools;
     }
 
-    public void setInspectToolCalls(boolean inspectToolCalls) {
-      this.inspectToolCalls = inspectToolCalls;
+    public void setInspectTools(boolean inspectTools) {
+      this.inspectTools = inspectTools;
     }
 
-    public boolean isInspectToolResults() {
-      return inspectToolResults;
+    public Map<String, String> getToolServers() {
+      return toolServers;
     }
 
-    public void setInspectToolResults(boolean inspectToolResults) {
-      this.inspectToolResults = inspectToolResults;
+    public void setToolServers(Map<String, String> toolServers) {
+      this.toolServers = toolServers == null ? new LinkedHashMap<>() : new LinkedHashMap<>(toolServers);
     }
 
     public Set<String> getGatedTools() {

@@ -25,7 +25,7 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
- * Verify before use: before an agent runs a tool, the person proves who they are, whatever the firewall's mode.
+ * Verify before use: before any agent runs the tool, the person proves who they are, also when the agent's firewall is off.
  *
  * <p>With {@link #appRecord(Tool)}, a caller who isn't a member keys in the fields, the verifier tool checks them against
  * the app's own records and answers {@code {verified, subject}}, and {@code subject} fills {@link #subjectArg(String)}, so
@@ -37,40 +37,43 @@ import java.util.regex.Pattern;
  *         .field("accountDigits", "Key in your account number, then press pound.", 6, 12)
  *         .field("pin", "Now key in your six digit PIN.", 6, 6)
  *         .subjectArg("accountRef")
- *         .freshnessMinutes(15));
+ *         .verifiedForMinutes(15));
  * }</pre>
  */
 public final class AuthGate {
 
-  private static final List<String> METHODS = List.of("WORD_OF_DAY", "PASSPHRASE", "TOTP", "PUSH_APPROVE", "APP_RECORD");
   private static final Pattern FIELD_NAME = Pattern.compile("^[A-Za-z][A-Za-z0-9_]{0,63}$");
-  private static final int MAX_FIELDS = 4;
-  private static final int MAX_FRESHNESS_MINUTES = 1440;
 
   private record Field(String name, String prompt, Integer minDigits, Integer maxDigits) {}
 
   private final List<String> methods;
   private final List<Field> fields = new ArrayList<>();
-  private String passphraseId;
-  private Integer freshnessMinutes;
+  private String status = "ON";
+  private String passphrase;
+  private Object verifiedForMinutes;
   private Tool verifier;
-
-  /** The {@code APP_RECORD} verifier tool, or {@code null}. */
-  Tool verifier() {
-    return verifier;
-  }
   private String subjectArg;
 
   private AuthGate(List<String> methods) {
     this.methods = methods;
   }
 
-  /** Asks the company's own verification methods. */
-  public static AuthGate companyMethods() {
+  /** The {@code APP_RECORD} verifier tool, or {@code null}. */
+  Tool verifier() {
+    return verifier;
+  }
+
+  /**
+   * Asks for one of the company's ways to verify, from Company Firewall Settings.
+   */
+  public static AuthGate on() {
     return new AuthGate(null);
   }
 
-  /** Asks each of these in turn: {@code WORD_OF_DAY}, {@code PASSPHRASE}, {@code TOTP}, {@code PUSH_APPROVE}. */
+  /**
+   * The person must pass all of these: {@code AUTHENTICATOR_CODE}, {@code APPROVE_ON_PHONE}, {@code WORD_OF_THE_DAY}, {@code PASSPHRASE}
+   * (with {@link #passphrase}), {@code APP_RECORD} (with {@link #verifierTool} and {@link #field}).
+   */
   public static AuthGate methods(String... methods) {
     return new AuthGate(List.of(methods));
   }
@@ -82,15 +85,33 @@ public final class AuthGate {
     return g;
   }
 
-  /** Which company passphrase {@code PASSPHRASE} asks for. */
-  public AuthGate passphraseId(String id) {
-    this.passphraseId = id;
+  /** {@code ON} (the default here, since you wrote a gate), {@code OFF}, or a {@link Variable#ref()}. */
+  public AuthGate status(String status) {
+    this.status = Objects.requireNonNull(status, "status");
     return this;
   }
 
-  /** A verification older than this is asked again. 1 to 1440. */
-  public AuthGate freshnessMinutes(int minutes) {
-    this.freshnessMinutes = minutes;
+  /** With {@code PASSPHRASE}: the passphrase's name in the company. Never the phrase itself. */
+  public AuthGate passphrase(String name) {
+    this.passphrase = name;
+    return this;
+  }
+
+  /** How long verifying lasts for this tool, 1 to 1440. Leave it out for as long as Company Firewall Settings say. */
+  public AuthGate verifiedForMinutes(int minutes) {
+    this.verifiedForMinutes = minutes;
+    return this;
+  }
+
+  /** The same, with a {@link Variable#ref()}. */
+  public AuthGate verifiedForMinutes(String variable) {
+    this.verifiedForMinutes = variable;
+    return this;
+  }
+
+  /** With {@code APP_RECORD}: the tool that checks what the caller keys in. */
+  public AuthGate verifierTool(Tool verifier) {
+    this.verifier = verifier;
     return this;
   }
 
@@ -112,60 +133,53 @@ public final class AuthGate {
     return this;
   }
 
-  /** Refuses what the server would, before anything is sent. */
+  /** Refuses settings that don't go together, before anything is sent. The settings themselves are checked with the tool's others. */
   void check(String tool) {
-    String start = "Tool " + tool + ": ";
+    String start = "Tool " + tool + ": authGate";
     List<String> asked = methods == null ? List.of() : methods;
-    for (String m : asked) {
-      if (!METHODS.contains(m)) {
-        throw new IllegalArgumentException(start + "auth gate method '" + m + "' is not one of " + String.join(", ", METHODS));
-      }
-    }
     if (methods != null && methods.isEmpty()) {
-      throw new IllegalArgumentException(start + "the auth gate lists no methods. Use companyMethods() for the company's own.");
+      throw new IllegalArgumentException(start + ".methods is empty. Leave it out for the usual methods.");
     }
-    if (asked.contains("PASSPHRASE") && passphraseId == null) {
-      throw new IllegalArgumentException(start + "the auth gate needs passphraseId with PASSPHRASE");
-    }
-    if (freshnessMinutes != null && (freshnessMinutes < 1 || freshnessMinutes > MAX_FRESHNESS_MINUTES)) {
-      throw new IllegalArgumentException(start + "freshnessMinutes must be 1 to " + MAX_FRESHNESS_MINUTES);
+    if (asked.contains("PASSPHRASE") && passphrase == null) {
+      throw new IllegalArgumentException(start + " needs passphrase with PASSPHRASE: its name, never the phrase itself.");
     }
     if (!asked.contains("APP_RECORD")) {
       if (subjectArg != null) {
-        throw new IllegalArgumentException(start + "subjectArg works with APP_RECORD");
+        throw new IllegalArgumentException(start + ".subjectArg works with APP_RECORD.");
       }
       return;
     }
-    if (fields.isEmpty()) {
-      throw new IllegalArgumentException(start + "the auth gate needs field(...) with APP_RECORD: what the caller keys in");
+    if (verifier == null) {
+      throw new IllegalArgumentException(start + " needs verifierTool with APP_RECORD.");
     }
-    if (fields.size() > MAX_FIELDS) {
-      throw new IllegalArgumentException(start + "the auth gate can ask for at most " + MAX_FIELDS + " things");
+    if (fields.isEmpty()) {
+      throw new IllegalArgumentException(start + " needs verifyFields with APP_RECORD: what the caller keys in.");
     }
     for (Field f : fields) {
       if (f.name() == null || !FIELD_NAME.matcher(f.name()).matches() || f.prompt() == null || f.prompt().isBlank()) {
-        throw new IllegalArgumentException(start + "each field needs a name (letters, digits, _) and a prompt");
+        throw new IllegalArgumentException(
+            "Tool " + tool + ": each authGate.verifyFields entry needs a name (letters, digits, _) and a prompt.");
       }
       int min = f.minDigits() == null ? 1 : f.minDigits();
       int max = f.maxDigits() == null ? 32 : f.maxDigits();
       if (min < 1 || max > 32 || min > max) {
-        throw new IllegalArgumentException(start + "field '" + f.name() + "' takes between 1 and 32 digits");
+        throw new IllegalArgumentException(start + ".verifyFields \"" + f.name() + "\" takes between 1 and 32 digits.");
       }
     }
   }
 
   ObjectNode toManifest(ObjectMapper m) {
     ObjectNode n = m.createObjectNode();
-    n.put("enabled", true);
+    n.put("status", status);
     if (methods != null) {
       ArrayNode list = n.putArray("methods");
       methods.forEach(list::add);
     }
-    if (passphraseId != null) {
-      n.put("passphraseId", passphraseId);
+    if (passphrase != null) {
+      n.put("passphrase", passphrase);
     }
-    if (freshnessMinutes != null) {
-      n.put("freshnessMinutes", freshnessMinutes);
+    if (verifiedForMinutes != null) {
+      n.set("verifiedForMinutes", m.valueToTree(verifiedForMinutes));
     }
     if (verifier != null) {
       n.put("verifierToolId", verifier.logicalId());

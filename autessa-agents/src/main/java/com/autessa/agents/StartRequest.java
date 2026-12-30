@@ -21,13 +21,14 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * What {@link Agents#start(StartRequest)} sends: the agent, the first message, and optionally your own id for
- * the conversation and metadata about it.
+ * What {@link Agents#start(StartRequest)} sends: the agent, the first message, and optionally who uses the agent, your own
+ * id for the conversation and metadata about it.
  */
 public final class StartRequest {
 
   private final String agentId;
   private final String message;
+  private final String subjectId;
   private final String externalId;
   private final Map<String, Object> metadata;
   private final SendOptions options;
@@ -35,6 +36,7 @@ public final class StartRequest {
   private StartRequest(Builder b) {
     this.agentId = Objects.requireNonNull(b.agentId, "agentId");
     this.message = b.message;
+    this.subjectId = b.subjectId;
     this.externalId = b.externalId;
     this.metadata = b.metadata.isEmpty() ? null : Map.copyOf(b.metadata);
     this.options = b.options;
@@ -53,6 +55,11 @@ public final class StartRequest {
     return message;
   }
 
+  /** Your own ID for the person who uses the agent, or {@code null}. */
+  public String subjectId() {
+    return subjectId;
+  }
+
   public String externalId() {
     return externalId;
   }
@@ -69,6 +76,7 @@ public final class StartRequest {
   public static final class Builder {
     private String agentId;
     private String message;
+    private String subjectId;
     private String externalId;
     private final Map<String, Object> metadata = new LinkedHashMap<>();
     private SendOptions options;
@@ -80,6 +88,17 @@ public final class StartRequest {
 
     public Builder message(String message) {
       this.message = message;
+      return this;
+    }
+
+    /**
+     * Your own ID for the person who uses the agent, at most 200 characters. They then stay the same person in all their
+     * conversations: they can verify with the authenticator app they set up under this ID, and wrong answers, lockouts and limits
+     * for each person count for them. Without it, each conversation counts by itself. It can't change later in the conversation.
+     * Send it only from your own server, with an API key that isn't allowed on any website: anything else is refused (400).
+     */
+    public Builder subjectId(String subjectId) {
+      this.subjectId = subjectId;
       return this;
     }
 

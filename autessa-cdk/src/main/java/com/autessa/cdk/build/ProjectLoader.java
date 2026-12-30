@@ -19,10 +19,13 @@ package com.autessa.cdk.build;
 import com.autessa.core.Json;
 import com.autessa.cdk.AutessaProject;
 import com.autessa.cdk.Project;
+import com.fasterxml.jackson.core.JsonLocation;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import com.fasterxml.jackson.dataformat.yaml.YAMLParser;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -73,15 +76,52 @@ public final class ProjectLoader {
 
   /** Reads a manifest-shaped {@code autessa.yaml} / {@code .json}. */
   public static ObjectNode fromFile(Path file) {
-    ObjectMapper m = file.toString().endsWith(".json") ? Json.newMapper() : new ObjectMapper(new YAMLFactory());
+    boolean yaml = !file.toString().endsWith(".json");
+    ObjectMapper m = yaml ? new ObjectMapper(new YAMLFactory()) : Json.newMapper();
     try {
       JsonNode n = m.readTree(file.toFile());
       if (!(n instanceof ObjectNode o)) {
         throw new IllegalStateException(file + " must be a mapping (resources:, permissions:, ...)");
       }
+      if (yaml) {
+        YAMLFactory words = YAMLFactory.builder().enable(YAMLParser.Feature.PARSE_BOOLEAN_LIKE_WORDS_AS_STRINGS).build();
+        firewallWords(o.path("resources"), new ObjectMapper(words).readTree(file.toFile()).path("resources"));
+      }
       return o;
+    } catch (JsonProcessingException e) {
+      // Without the parser's message: it repeats the line, which may hold something that doesn't belong in a log.
+      JsonLocation at = e.getLocation();
+      throw new IllegalStateException("Could not read " + file + ": it isn't valid " + (yaml ? "YAML" : "JSON")
+          + (at == null ? "." : " near line " + at.getLineNr() + ", column " + at.getColumnNr() + "."));
     } catch (IOException e) {
       throw new UncheckedIOException("Could not read " + file + ": " + e.getMessage(), e);
+    }
+  }
+
+  /**
+   * YAML reads ON, OFF, YES and NO without quotes as true and false, but in the firewall settings they are choices. Takes those settings
+   * from {@code words}, the same resources read with these words as text.
+   */
+  private static void firewallWords(JsonNode resources, JsonNode words) {
+    copy(resources, words, "externalAgents", "companyFirewallSettings");
+    for (int i = 0; i < resources.path("tools").size(); i++) {
+      copy(resources.path("tools").path(i).path("tool"), words.path("tools").path(i).path("tool"), "authGate", "disclosure", "toolCallChecks");
+    }
+    for (String[] kind : new String[][] {{"agents", "agent"}, {"managers", "manager"}}) {
+      for (int i = 0; i < resources.path(kind[0]).size(); i++) {
+        JsonNode entry = resources.path(kind[0]).path(i);
+        JsonNode same = words.path(kind[0]).path(i);
+        copy(entry, same, "firewall");
+        copy(entry.path(kind[1]).path("voiceConfig"), same.path(kind[1]).path("voiceConfig"), "voiceWatermark");
+      }
+    }
+  }
+
+  private static void copy(JsonNode into, JsonNode from, String... fields) {
+    for (String field : fields) {
+      if (into instanceof ObjectNode o && from.has(field)) {
+        o.set(field, from.get(field));
+      }
     }
   }
 

@@ -19,12 +19,13 @@ package com.autessa.cdk;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.node.TextNode;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * An Autessa agent.
@@ -36,7 +37,7 @@ import java.util.regex.Pattern;
  *     .instructions("You help customers with billing questions. Be brief.")
  *     .model("small")
  *     .tools(lookup)
- *     .firewall(Map.of("mode", "ENFORCE"));
+ *     .firewall(Map.of("userInputs", Map.of("promptInjection", "BLOCK")));
  * }</pre>
  *
  * <p>Any other agent setting goes through {@link #agent(Map)} or {@link #property(String, Object)}, and a key
@@ -56,13 +57,16 @@ public final class Agent extends Construct {
 
   private static final Pattern MODEL = Pattern.compile("^(\\{\\{\\s*[A-Za-z_][A-Za-z0-9_.-]*\\s*}}|[A-Za-z0-9][A-Za-z0-9._:/-]{0,199})$");
 
+  /** One of the agent's tools, with what this agent may do with it, or null when the project doesn't say. */
+  private record AttachedTool(Tool tool, String permission) {}
+
   private String name;
   private final Map<String, Object> shorthand = new LinkedHashMap<>();
   private final Map<String, Object> passthrough = new LinkedHashMap<>();
-  private final List<Tool> tools = new ArrayList<>();
+  private final List<AttachedTool> tools = new ArrayList<>();
   private Table knowledge;
   private McpServer mcpServer;
-  private FirewallPolicy firewallPolicy;
+  private ObjectNode firewall;
 
   Agent(String logicalId) {
     super(logicalId);
@@ -137,8 +141,29 @@ public final class Agent extends Construct {
     return this;
   }
 
+  /** Tools the agent can call. */
   public Agent tools(Tool... tools) {
-    this.tools.addAll(Arrays.asList(tools));
+    Stream.of(tools).forEach(this::tool);
+    return this;
+  }
+
+  /** A tool the agent can call. */
+  public Agent tool(Tool tool) {
+    tools.add(new AttachedTool(tool, null));
+    return this;
+  }
+
+  /**
+   * A tool the agent can call, and what this agent may do with it: {@code ALLOWED} (the default), {@code VERIFY_FIRST}, {@code
+   * WAIT_FOR_APPROVAL} (a company admin approves the call first), {@code BLOCKED}, or a {@link Variable#ref()}.
+   *
+   * <p>It counts as soon as it is deployed, also when the agent's firewall is off. Left out, what is set in the tenant stays; taken out of
+   * a project that had it, the tool is allowed again.
+   */
+  public Agent tool(Tool tool, String permission) {
+    FirewallChecks.refuse("Agent " + logicalId() + ": ",
+        FirewallChecks.permissionProblems(TextNode.valueOf(permission), "tools[" + tools.size() + "].permission"));
+    tools.add(new AttachedTool(tool, permission));
     return this;
   }
 
@@ -154,24 +179,24 @@ public final class Agent extends Construct {
     return this;
   }
 
-  /** The firewall policy that guards this agent. */
-  public Agent firewall(FirewallPolicy policy) {
-    this.firewallPolicy = policy;
-    return this;
-  }
-
   /**
-   * A firewall policy of this agent's own, from its settings (for example {@code Map.of("mode", "ENFORCE")}). It
-   * deploys as {@code <logicalId>-firewall}.
+   * The agent's whole firewall config: everything it checks, limits and asks for, with the settings' own names. A setting that isn't here
+   * has its default, so taking one out of the code puts it back. {@code Map.of()} is a firewall with every default: it only records.
+   *
+   * <pre>{@code
+   * agent.firewall(Map.of(
+   *     "userInputs", Map.of("promptInjection", "BLOCK"),
+   *     "data", Map.of("sensitiveRecordLimits", List.of(
+   *         Map.of("toolId", lookup, "max", 20, "scope", "PERSON", "window", "DAY")))));
+   * }</pre>
+   *
+   * <p>{@code toolId} and {@code mcpServerId} take a {@link Tool} and an {@link McpServer} of the project, or a logical id. Any value can
+   * be a {@link Variable#ref()}. Left out, the project doesn't manage the firewall, and what is set in the tenant stays. Taken out of a
+   * project that had it, it is deleted, and nothing is checked for this agent.
    */
-  public Agent firewall(Map<String, Object> props) {
-    this.firewallPolicy = new FirewallPolicy(logicalId() + "-firewall").policy(props);
+  public Agent firewall(Map<String, ?> config) {
+    this.firewall = FirewallChecks.config("Agent " + logicalId(), config, false);
     return this;
-  }
-
-  /** The same as {@link #firewall(FirewallPolicy)}. */
-  public Agent firewallPolicy(FirewallPolicy policy) {
-    return firewall(policy);
   }
 
   /** Other agent settings, passed through as-is. A key set here wins over the shorthand. */
@@ -208,7 +233,7 @@ public final class Agent extends Construct {
 
   /** The tools the agent can call. */
   public List<Tool> toolList() {
-    return List.copyOf(tools);
+    return tools.stream().map(AttachedTool::tool).toList();
   }
 
   @Override
@@ -223,12 +248,17 @@ public final class Agent extends Construct {
       // The agent's own tools list is what attaches them (each toolId becomes the real id at deploy);
       // toolRefs only orders the deploy.
       ArrayNode attached = agent.putArray("tools");
-      tools.forEach(t -> attached.addObject().put("toolId", t.logicalId()));
+      for (AttachedTool t : tools) {
+        ObjectNode entry = attached.addObject().put("toolId", t.tool().logicalId());
+        if (t.permission() != null) {
+          entry.put("permission", t.permission());
+        }
+      }
     }
     n.set("agent", agent);
     if (!tools.isEmpty()) {
       ArrayNode refs = n.putArray("toolRefs");
-      tools.forEach(t -> refs.add(t.logicalId()));
+      tools.forEach(t -> refs.add(t.tool().logicalId()));
     }
     if (mcpServer != null) {
       n.put("mcpServerRef", mcpServer.logicalId());
@@ -236,23 +266,23 @@ public final class Agent extends Construct {
     if (knowledge != null) {
       n.put("autessaDbTableRef", knowledge.logicalId());
     }
+    if (firewall != null) {
+      n.set("firewall", firewall.deepCopy());
+    }
     return n;
   }
 
   @Override
   List<String> dependencies() {
     List<String> out = new ArrayList<>();
-    tools.forEach(t -> out.add(t.logicalId()));
-    for (Construct c : new Construct[] {mcpServer, knowledge, firewallPolicy}) {
+    tools.forEach(t -> out.add(t.tool().logicalId()));
+    for (Construct c : new Construct[] {mcpServer, knowledge}) {
       if (c != null) {
         out.add(c.logicalId());
       }
     }
+    out.addAll(FirewallChecks.references(firewall, "toolId"));
+    out.addAll(FirewallChecks.references(firewall, "mcpServerId"));
     return out;
-  }
-
-  /** The firewall policy this agent uses, or {@code null}. The build writes it to {@code firewallPolicies}. */
-  FirewallPolicy policy() {
-    return firewallPolicy;
   }
 }

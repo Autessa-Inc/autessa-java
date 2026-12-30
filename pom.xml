@@ -21,7 +21,7 @@
 
   <groupId>com.autessa</groupId>
   <artifactId>autessa-java-parent</artifactId>
-  <version>0.4.2</version>
+  <version>0.5.0</version>
   <packaging>pom</packaging>
 
   <name>Autessa for Java</name>
@@ -59,9 +59,11 @@
     <module>autessa-rag</module>
     <module>autessa-messaging</module>
     <module>autessa-phone</module>
+    <module>autessa-webinars</module>
     <module>autessa-evals</module>
     <module>autessa-approvals</module>
     <module>autessa-bank</module>
+    <module>autessa-connectors</module>
     <module>autessa-cards</module>
     <module>autessa-agents</module>
     <module>autessa-synth</module>
@@ -180,6 +182,11 @@
       </dependency>
       <dependency>
         <groupId>com.autessa</groupId>
+        <artifactId>autessa-webinars</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.autessa</groupId>
         <artifactId>autessa-evals</artifactId>
         <version>${project.version}</version>
       </dependency>
@@ -191,6 +198,11 @@
       <dependency>
         <groupId>com.autessa</groupId>
         <artifactId>autessa-bank</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.autessa</groupId>
+        <artifactId>autessa-connectors</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>
@@ -362,7 +374,11 @@
             <extensions>true</extensions>
             <configuration>
               <publishingServerId>central</publishingServerId>
-              <autoPublish>false</autoPublish>
+              <!-- The release workflow publishes on its own once the Portal validates the upload, and waits until
+                   it is published (at most an hour). The one human gate is the "release" environment approval. -->
+              <autoPublish>true</autoPublish>
+              <waitUntil>published</waitUntil>
+              <waitMaxTime>3600</waitMaxTime>
             </configuration>
           </plugin>
         </plugins>

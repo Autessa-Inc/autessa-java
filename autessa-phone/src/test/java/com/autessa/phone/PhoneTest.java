@@ -85,6 +85,11 @@ class PhoneTest {
       Phone phone = new Phone(server.client());
       phone.connectExternalAgent("pn_1", "wss://agent.example.com/a", ExternalAgentRouting.ModeEnum.AUDIO);
       assertEquals("AUDIO", server.last().json().at("/externalAgent/mode").asText());
+      phone.connectExternalAgent("pn_1", new ExternalAgentRouting().url(java.net.URI.create("wss://agent.example.com/a"))
+          .mode(ExternalAgentRouting.ModeEnum.TEXT).firewallId("fw_support").redactAfterCall(true));
+      JsonNode routed = server.last().json().get("externalAgent");
+      assertEquals("fw_support", routed.get("firewallId").asText());
+      assertEquals(4, routed.size());
       phone.routeToAgent("pn_1", "ag_7");
       assertEquals("AGENT", server.last().json().get("routingType").asText());
       assertEquals("ag_7", server.last().json().get("agentId").asText());

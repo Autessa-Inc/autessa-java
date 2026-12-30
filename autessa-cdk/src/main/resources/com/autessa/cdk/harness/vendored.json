@@ -1,16 +1,16 @@
 {
   "about": "The local runner and the app kit are built in autessa-js and copied here by its scripts/vendor-harness.mjs, which also writes this file. VendoredRunnerTest fails when a file below no longer matches its sha256: re-run node scripts/vendor-harness.mjs in autessa-js.",
   "source": "https://github.com/Autessa-Inc/autessa-js",
-  "commit": "0df1b4da23ad08d6054390b76500c3de3c7783b6",
+  "commit": "2c5792e2494e23a0852c4ede631c76b1ff33a3dd",
   "license": "Apache-2.0",
   "files": {
     "harness-core.js": {
       "from": "packages/cdk/dist/harness-core.js",
-      "sha256": "642a742d557eb829c9684d63edf986c7d6bce42e91c31c9043858b0cf82eb670"
+      "sha256": "be11e73d19dc774117c0f202458ff591f5f182c3c8c4167b0efb66eb9fb27ab2"
     },
     "app-kit.json": {
       "from": "packages/cdk/dist/app-kit.json (copied from packages/cdk/kit/app-kit.json)",
-      "sha256": "9f6b9a160ec263841665177eb277cab8eff0dd9f6f8077138318948ce6e807c0"
+      "sha256": "173db23f7876f6ae7414c704f0caaf898b1ec784a0446d92e0ff10141f94bd4a"
     }
   }
 }

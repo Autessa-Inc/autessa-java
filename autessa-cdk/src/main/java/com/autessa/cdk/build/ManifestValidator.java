@@ -16,7 +16,10 @@
 
 package com.autessa.cdk.build;
 
+import com.autessa.cdk.FirewallChecks;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.networknt.schema.JsonSchema;
 import com.networknt.schema.JsonSchemaFactory;
 import com.networknt.schema.SchemaLocation;
@@ -45,6 +48,7 @@ public final class ManifestValidator {
   public static List<String> problems(JsonNode manifest) {
     List<String> out = new ArrayList<>(schemaProblems(manifest));
     out.addAll(referenceProblems(manifest));
+    out.addAll(FirewallChecks.problems(manifest));
     return out;
   }
 
@@ -58,10 +62,46 @@ public final class ManifestValidator {
 
   static List<String> schemaProblems(JsonNode manifest) {
     List<String> out = new ArrayList<>();
-    for (ValidationMessage m : schema().validate(manifest)) {
+    for (ValidationMessage m : schema().validate(withoutFirewall(manifest))) {
       out.add("schema: " + m.getMessage());
     }
     return out;
+  }
+
+  /**
+   * A copy of the manifest without what {@link FirewallChecks} looks at. It says what is wrong in the deploy API's own words, and knows
+   * that a {@code {{variable}}} can stand in for any value, which the schema doesn't.
+   */
+  private static JsonNode withoutFirewall(JsonNode manifest) {
+    JsonNode m = manifest.deepCopy();
+    if (m.path("firewallPolicies").isArray()) {
+      ((ObjectNode) m).remove("firewallPolicies");
+    }
+    for (String[] kind : new String[][] {{"agents", "agent"}, {"managers", "manager"}}) {
+      for (JsonNode entry : iter(m.at("/resources/" + kind[0]))) {
+        remove(entry, "firewall");
+        remove(entry.path(kind[1]).path("voiceConfig"), "voiceWatermark");
+        iter(entry.path(kind[1]).get("tools")).forEach(t -> remove(t, "permission"));
+      }
+    }
+    iter(m.at("/resources/tools")).forEach(t -> remove(t.path("tool"), "authGate", "disclosure", "toolCallChecks"));
+    for (JsonNode a : iter(m.at("/resources/externalAgents"))) {
+      if (a instanceof ObjectNode o) {
+        o.retain("logicalId");
+      }
+    }
+    JsonNode global = m.at("/resources/companyFirewallSettings");
+    iter(global).forEach(g -> remove(g, "settings"));
+    while (global.isArray() && global.size() > 1) {
+      ((ArrayNode) global).remove(1);
+    }
+    return m;
+  }
+
+  private static void remove(JsonNode from, String... fields) {
+    if (from instanceof ObjectNode o) {
+      o.remove(List.of(fields));
+    }
   }
 
   private static JsonSchema schema() {
@@ -93,7 +133,8 @@ public final class ManifestValidator {
         "/resources/appKeys", "/resources/workQueues", "/resources/content", "/resources/upgradeSteps",
         "/resources/liveCounts", "/resources/changeLogs", "/resources/bucketFeeds", "/resources/checks",
         "/resources/uploadTables", "/resources/notifyTargets", "/resources/metrics", "/resources/alarms",
-        "/resources/archives", "/apps", "/permissions/roles", "/permissions/teams"}) {
+        "/resources/archives", "/resources/externalAgents", "/resources/companyFirewallSettings",
+        "/apps", "/permissions/roles", "/permissions/teams"}) {
       for (JsonNode n : iter(m.at(list))) {
         String id = n.path("logicalId").asText(null);
         if (id != null && !seen.add(id)) {
@@ -199,9 +240,6 @@ public final class ManifestValidator {
     }
     metricProblems(m, out);
     uploadKeyProblems(m, out);
-    for (JsonNode f : iter(m.get("firewallPolicies"))) {
-      need(out, agents, f.path("agent").asText(), "firewall policy " + f.path("logicalId").asText(), "agent");
-    }
     teamProblems(m, out);
     Set<String> teams = ids(m.at("/permissions/teams"));
     for (JsonNode g : iter(m.at("/permissions/grants"))) {
@@ -252,7 +290,8 @@ public final class ManifestValidator {
 
   /** Resource kinds that have no sharing, so no grant may name them. */
   private static final List<String> UNSHARED_KINDS = List.of("content", "upgradeSteps", "liveCounts", "changeLogs",
-      "bucketFeeds", "checks", "uploadTables", "notifyTargets", "metrics", "alarms", "archives");
+      "bucketFeeds", "checks", "uploadTables", "notifyTargets", "metrics", "alarms", "archives",
+      "externalAgents", "companyFirewallSettings");
   private static final String SECRET_GRANT_LEVELS = "Secrets are shared for use: give USE, or REVEAL on a secret marked "
       + "revealable. Manage a secret in Autessa.";
   private static final String APP_KEY_GRANT_LEVELS = "App keys are use-only: give USE. Nobody can view, rotate or widen "
@@ -277,7 +316,7 @@ public final class ManifestValidator {
    * Why the deploy API would refuse a grant of {@code level} on {@code logicalId} of {@code kind}, or null. A secretRef
    * takes VIEW or USE (READ and WRITE are the same: Use) or REVEAL; an app key takes VIEW or USE; REVEAL is only for
    * secretRefs; and content, upgrade steps, live counts, change logs, bucket feeds, checks, upload tables, notify
-   * targets, metrics and alarms have no sharing. Whether a secret is sealed is known only in the tenant: the deploy
+   * targets, metrics, alarms, external agents and Company Firewall Settings have no sharing. Whether a secret is sealed is known only in the tenant: the deploy
    * preview refuses REVEAL on one.
    */
   static String grantRefusal(String logicalId, String kind, String level) {

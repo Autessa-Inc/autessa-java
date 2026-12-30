@@ -224,8 +224,33 @@ public final class Project {
     return add(new Content(logicalId));
   }
 
+  /**
+   * An agent that runs in your own app, with its firewall config. See {@link ExternalAgent}.
+   */
+  public ExternalAgent externalAgent(String logicalId) {
+    return add(new ExternalAgent(logicalId));
+  }
+
+  /** How people verify who they are, for every agent of the company. A project has them once. See {@link CompanyFirewallSettings}. */
+  public CompanyFirewallSettings companyFirewallSettings(String logicalId, Map<String, ?> settings) {
+    CompanyFirewallSettings made = new CompanyFirewallSettings(logicalId, settings);
+    for (Construct c : constructs.values()) {
+      if (c instanceof CompanyFirewallSettings) {
+        throw new IllegalArgumentException("CompanyFirewallSettings " + logicalId + ": the project has them already, as " + c.logicalId()
+            + ". A company has one set of them.");
+      }
+    }
+    return add(made);
+  }
+
+  /**
+   * Gone: always throws, and says what to write instead.
+   *
+   * @deprecated Each agent has its own firewall config: {@link Agent#firewall}.
+   */
+  @Deprecated
   public FirewallPolicy firewallPolicy(String logicalId) {
-    return add(new FirewallPolicy(logicalId));
+    return new FirewallPolicy(logicalId);
   }
 
   public Role role(String logicalId) {
@@ -283,10 +308,9 @@ public final class Project {
    * {@link com.autessa.cdk.build.ManifestBuilder} instead.
    *
    * <p>Resources go under {@code resources} (tables, types, tools, agents, secret references, phone numbers),
-   * apps in the top-level {@code apps} list,
-   * roles, teams, grants, row-level security and API key scopes under {@code permissions}, and each agent's firewall
-   * policy in {@code firewallPolicies}. Constructs the deploy API does not apply yet are left out; see {@link
-   * #deployWarnings()}.
+   * apps in the top-level {@code apps} list, and
+   * roles, teams, grants, row-level security and API key scopes under {@code permissions}. Constructs the deploy API
+   * does not apply yet are left out; see {@link #deployWarnings()}.
    */
   public ObjectNode toManifest() {
     ObjectMapper m = Json.newMapper();
@@ -304,7 +328,6 @@ public final class Project {
     ObjectNode resources = root.putObject("resources");
     ArrayNode apps = m.createArrayNode();
     ObjectNode permissions = m.createObjectNode();
-    ArrayNode firewallPolicies = m.createArrayNode();
     Map<Table, List<Trigger>> triggers = new LinkedHashMap<>();
     for (Construct c : constructs.values()) {
       if (c instanceof Trigger t) {
@@ -312,7 +335,7 @@ public final class Project {
       }
     }
     for (Construct c : constructs.values()) {
-      if (c instanceof FirewallPolicy || c instanceof Trigger) {
+      if (c instanceof Trigger) {
         continue;
       }
       if (c instanceof Role r) {
@@ -357,17 +380,6 @@ public final class Project {
       throw new IllegalArgumentException("Trigger " + e.getValue().get(0).logicalId()
           + (e.getKey() == null ? " needs a table." : ": its table " + id + " is not in this project."));
     }
-    Map<FirewallPolicy, List<Agent>> usedBy = policyUsers();
-    for (Map.Entry<FirewallPolicy, List<Agent>> e : usedBy.entrySet()) {
-      ObjectNode setting = (ObjectNode) e.getKey().toManifest(m).get("setting");
-      boolean one = e.getValue().size() == 1;
-      for (Agent a : e.getValue()) {
-        ObjectNode f = firewallPolicies.addObject();
-        f.put("logicalId", one ? e.getKey().logicalId() : e.getKey().logicalId() + "." + a.logicalId());
-        f.put("agent", a.logicalId());
-        f.set("setting", setting.deepCopy());
-      }
-    }
     ObjectNode dependencies = resourceDependencies(m);
     List<String> warnings = deployWarnings();
     if (!warnings.isEmpty()) {
@@ -382,9 +394,6 @@ public final class Project {
     }
     if (!permissions.isEmpty()) {
       root.set("permissions", permissions);
-    }
-    if (!firewallPolicies.isEmpty()) {
-      root.set("firewallPolicies", firewallPolicies);
     }
     if (!variables.isEmpty()) {
       ObjectNode vars = root.putObject("variables");
@@ -401,17 +410,10 @@ public final class Project {
 
   /**
    * What this project declares that the deploy API does not apply yet, in plain words. The build leaves these out
-   * of the manifest and prints them.
+   * of the manifest and prints them. Today it applies everything, so there is nothing to say.
    */
   public List<String> deployWarnings() {
-    List<String> out = new ArrayList<>();
-    Map<FirewallPolicy, List<Agent>> usedBy = policyUsers();
-    for (Construct c : constructs.values()) {
-      if (c instanceof FirewallPolicy fp && !usedBy.containsKey(fp)) {
-        out.add("firewall policy " + c.logicalId() + " is not used by any agent, so it is not deployed");
-      }
-    }
-    return out;
+    return List.of();
   }
 
   /** The kinds the deploy orders by {@code resourceDependencies}; the others it applies itself, in its own order. */
@@ -425,13 +427,10 @@ public final class Project {
    */
   private ObjectNode resourceDependencies(ObjectMapper m) {
     ObjectNode out = m.createObjectNode();
-    // An agent's own firewall policy (firewall(Map)) is not a project construct, but it is the agent's.
-    java.util.Set<String> known = new java.util.HashSet<>(constructs.keySet());
-    policyUsers().keySet().forEach(fp -> known.add(fp.logicalId()));
     for (Construct c : constructs.values()) {
       List<String> needs = new ArrayList<>(new java.util.LinkedHashSet<>(c.dependencies()));
       for (String id : needs) {
-        if (!known.contains(id)) {
+        if (!constructs.containsKey(id)) {
           throw new IllegalArgumentException(c + " refers to \"" + id + "\", which is not in the project.");
         }
       }
@@ -440,22 +439,6 @@ public final class Project {
       }
     }
     return out;
-  }
-
-  private Map<FirewallPolicy, List<Agent>> policyUsers() {
-    Map<FirewallPolicy, List<Agent>> usedBy = new LinkedHashMap<>();
-    for (Construct c : constructs.values()) {
-      if (c instanceof Agent a && a.policy() != null) {
-        Construct same = constructs.get(a.policy().logicalId());
-        if (same != null && same != a.policy()) {
-          throw new IllegalArgumentException(
-              "Agent " + a.logicalId() + ": its firewall policy's logical id '" + a.policy().logicalId()
-                  + "' is already used by " + same + ".");
-        }
-        usedBy.computeIfAbsent(a.policy(), k -> new ArrayList<>()).add(a);
-      }
-    }
-    return usedBy;
   }
 
   private static String resourceList(Construct c) {
@@ -530,6 +513,12 @@ public final class Project {
     }
     if (c instanceof Alarm) {
       return "alarms";
+    }
+    if (c instanceof ExternalAgent) {
+      return "externalAgents";
+    }
+    if (c instanceof CompanyFirewallSettings) {
+      return "companyFirewallSettings";
     }
     throw new IllegalStateException("Unknown construct " + c);
   }

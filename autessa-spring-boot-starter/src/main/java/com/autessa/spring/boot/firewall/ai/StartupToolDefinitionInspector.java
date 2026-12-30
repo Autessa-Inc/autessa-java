@@ -18,8 +18,10 @@ package com.autessa.spring.boot.firewall.ai;
 
 import com.autessa.core.errors.AutessaException;
 import com.autessa.firewall.Firewall;
-import com.autessa.generated.model.FindingDto;
-import com.autessa.generated.model.InspectResponse;
+import com.autessa.firewall.InspectResult;
+import com.autessa.generated.model.FirewallFinding;
+import com.autessa.generated.model.FirewallToolDefinition;
+import com.autessa.spring.boot.firewall.AutessaFirewallProperties;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -34,26 +36,35 @@ import org.springframework.beans.factory.SmartInitializingSingleton;
 /**
  * When the app starts, checks the definitions of every registered Spring AI tool ({@link
  * ToolCallback} and {@link ToolCallbackProvider} beans) and logs what the firewall finds. It never
- * stops startup; the advisor enforces the verdict on each request.
+ * stops startup; the advisor leaves out what is withheld on each request.
  */
 public class StartupToolDefinitionInspector implements SmartInitializingSingleton {
 
   private static final Logger log = LoggerFactory.getLogger(StartupToolDefinitionInspector.class);
+  /** The most the server takes at a time. */
+  private static final int AT_A_TIME = 200;
 
-  private final ToolDefinitionCheck check;
+  private final Firewall firewall;
+  private final AutessaFirewallProperties.Advisor settings;
   private final ObjectProvider<ToolCallback> callbacks;
   private final ObjectProvider<ToolCallbackProvider> providers;
-  private volatile InspectResponse lastVerdict;
 
   public StartupToolDefinitionInspector(
-      ToolDefinitionCheck check, ObjectProvider<ToolCallback> callbacks, ObjectProvider<ToolCallbackProvider> providers) {
-    this.check = check;
+      Firewall firewall,
+      AutessaFirewallProperties.Advisor settings,
+      ObjectProvider<ToolCallback> callbacks,
+      ObjectProvider<ToolCallbackProvider> providers) {
+    this.firewall = firewall;
+    this.settings = settings;
     this.callbacks = callbacks;
     this.providers = providers;
   }
 
   @Override
   public void afterSingletonsInstantiated() {
+    if (firewall.firewallId() == null) {
+      return; // said at startup already
+    }
     List<ToolCallback> all = new ArrayList<>();
     try {
       callbacks.orderedStream().forEach(all::add);
@@ -62,31 +73,28 @@ public class StartupToolDefinitionInspector implements SmartInitializingSingleto
       log.warn("Could not list Spring AI tools for the Autessa firewall: {}", e.getMessage());
       return;
     }
-    if (all.isEmpty()) {
-      return;
-    }
+    List<FirewallToolDefinition> definitions =
+        all.stream().map(cb -> ToolValues.definition(cb.getToolDefinition(), settings)).toList();
+    String conversation = "startup-" + UUID.randomUUID();
     try {
-      InspectResponse v = check.check("startup-" + UUID.randomUUID(), null, all);
-      lastVerdict = v;
-      if (v != null && v.getFindings() != null) {
-        for (FindingDto f : v.getFindings()) {
-          log.warn(
-              "Autessa firewall finding on tool {}: {} {}",
-              f.getToolName(),
-              f.getKind() != null ? f.getKind() : f.getCode(),
-              f.getDetail() == null ? "" : f.getDetail());
-        }
-      }
-      if (Firewall.stops(v, "TOOL_DEFINITIONS")) {
-        log.warn("Autessa firewall withholds some of these tools; requests go to the model without them.");
+      for (int i = 0; i < definitions.size(); i += AT_A_TIME) {
+        report(firewall.checkToolDefinitions(
+            conversation, definitions.subList(i, Math.min(i + AT_A_TIME, definitions.size()))));
       }
     } catch (AutessaException e) {
       log.warn("Autessa firewall could not check tool definitions at startup: {}", e.getMessage());
     }
   }
 
-  /** The verdict from startup, or {@code null}. */
-  public InspectResponse lastVerdict() {
-    return lastVerdict;
+  private static void report(InspectResult v) {
+    if (v.getFindings() != null) {
+      for (FirewallFinding f : v.getFindings()) {
+        log.warn("Autessa firewall finding on tool {}: {} {}", f.getToolName(), f.getCode(),
+            f.getDetail() == null ? "" : f.getDetail());
+      }
+    }
+    if (v.stops()) {
+      log.warn("Autessa firewall withholds some of these tools; requests go to the model without them.");
+    }
   }
 }

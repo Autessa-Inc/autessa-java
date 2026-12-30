@@ -39,6 +39,11 @@ public record Response(int status, String contentType, byte[] body, Map<String, 
     return new Response(status, null, new byte[0], new LinkedHashMap<>());
   }
 
+  /** No answer at all: the connection is closed. */
+  public static Response down() {
+    return empty(0);
+  }
+
   public Response withHeader(String name, String value) {
     Map<String, String> h = new LinkedHashMap<>(headers);
     h.put(name, value);

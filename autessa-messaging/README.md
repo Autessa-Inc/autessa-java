@@ -10,7 +10,7 @@ Send SMS and email through your company's Autessa message tools: from your numbe
 <dependency>
   <groupId>com.autessa</groupId>
   <artifactId>autessa-messaging</artifactId>
-  <version>0.4.2</version>
+  <version>0.5.0</version>
 </dependency>
 ```
 
@@ -53,5 +53,7 @@ Sent msg_8f2c...
 | `sendSms(SendSmsInput)`, `sendEmail(SendEmailInput)` | The full inputs |
 
 Each returns a `MessageResult` with the tool's `output()` and `messageId()` (when the tool returns one).
+
+To have an external agent's firewall config apply to a message, send it with `firewall.runAutessaTool(conversationId, "send_sms", Map.of("to", to, "body", body), options)` from [autessa-firewall](../autessa-firewall/README.md#autessas-own-tools) instead.
 
 If the message tool reports a problem (for example no SMS number is set up), the call throws `ToolInvocationException` with the tool's message. A key that may not send gets a `PermissionException`.

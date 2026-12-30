@@ -111,6 +111,15 @@ public final class Keys {
           ". A deploy key with \"Run agents locally\" also works"),
       admin("/clients/phone/", "Phone", "manage phone numbers", "Phone numbers", SET_API_KEY, ""),
       new KeyRequirement(
+          "/clients/webinars/",
+          "Webinars",
+          "manage webinars",
+          KeyKind.DEVELOPER,
+          "Use a developer key from " + DEVELOPER_KEY_URL + ", or a key from Settings > API keys with Webinars turned"
+              + " on. It acts as you, so you need the Webinars permission in the company: a company admin gives it on"
+              + " the Team page. Free keys made before Webinars was added don't have it, so create a new one",
+          SET_API_KEY),
+      new KeyRequirement(
           "/clients/cards/",
           "Agent Cards",
           "pay with Agent Cards",
@@ -161,14 +170,29 @@ public final class Keys {
 
   /**
    * The hint for a key problem on {@code path}, given the server's message. A 403 whose message names one item
-   * ("this tool", "this Drive") means the key is the right kind but may not use that item, and says so.
+   * ("this tool", "this Drive") means the key is the right kind but may not use that item, and says so. {@code null} when
+   * the message already says what is wrong: then another key is not the answer.
    */
   public static String keyHintFor(String path, Reason reason, String serverMessage) {
+    return keyHintFor(path, reason, serverMessage, 403);
+  }
+
+  /** The same for a {@code status}. With 401 the key itself was refused, so the hint isn't about one item the message names. */
+  public static String keyHintFor(String path, Reason reason, String serverMessage, int status) {
     KeyRequirement r = keyRequirementFor(path);
     if (r == null) {
       return null;
     }
-    String item = reason == Reason.REACH ? deniedItem(serverMessage) : null;
+    if (reason == Reason.REACH && serverMessage != null) {
+      if (SAYS_WHY.matcher(serverMessage).find()) {
+        return null;
+      }
+      if (WRONG_KEY.matcher(serverMessage).find() && !SHARED.contains(r.prefix())) {
+        return "The key is wrong, or it was deleted. Use the whole key" + (r.key() == KeyKind.DEPLOY ? "" : ", <keyId>:<secret>")
+            + ". " + r.setIn();
+      }
+    }
+    String item = reason == Reason.REACH && status != 401 ? deniedItem(serverMessage) : null;
     if (item != null) {
       return "This key can reach " + r.feature() + ", but isn't allowed to use this " + item
           + ". Ask whoever owns it to share it with you, or ask a company admin to give the key access in Settings >"
@@ -179,6 +203,16 @@ public final class Keys {
         : "This key can't " + r.action() + " (" + r.feature() + ").";
     return lead + " " + r.need() + ". " + r.setIn();
   }
+
+  /** The rows for items people share: the developer key reaches the ones its owner can open. */
+  private static final java.util.Set<String> SHARED =
+      java.util.Set.of("/clients/autessadb/", "/clients/autessadb-drive/", "/clients/agents/");
+  /** The message names the permission that is missing, or says that the key is turned off. */
+  private static final java.util.regex.Pattern SAYS_WHY =
+      java.util.regex.Pattern.compile("\\b[A-Z]+(?:_[A-Z]+)+\\b|\\bdisabled\\b");
+  /** The answer to a key that doesn't exist, or that isn't the whole key. */
+  private static final java.util.regex.Pattern WRONG_KEY = java.util.regex.Pattern.compile(
+      "\\binvalid (?:api key|or expired credential)\\b", java.util.regex.Pattern.CASE_INSENSITIVE);
 
   private static final java.util.regex.Pattern DENIED_ITEM = java.util.regex.Pattern.compile(
       "\\b(?:this|that) (tool|table|drive|agent|file|folder|row|app)\\b",java.util.regex.Pattern.CASE_INSENSITIVE);

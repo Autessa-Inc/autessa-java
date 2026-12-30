@@ -1,6 +1,6 @@
 # Example: a support desk built with the Autessa CDK
 
-A tickets table, a triage tool, an agent with a firewall policy, a phone number, and who may use what, in [SupportDesk.java](src/main/java/com/example/desk/SupportDesk.java).
+A tickets table, a triage tool, an agent with its firewall config, a phone number, and who may use what, in [SupportDesk.java](src/main/java/com/example/desk/SupportDesk.java).
 
 ```bash
 cd ../.. && ./mvnw install -DskipTests && cd examples/cdk-project

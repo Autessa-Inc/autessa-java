@@ -103,6 +103,31 @@ class AgentsTest {
   }
 
   @Test
+  void whoUsesTheAgentIsSaidWhenTheConversationStartsAndOnlyThen() {
+    try (MockAutessaServer server = MockAutessaServer.start()) {
+      server.onJson("POST", "/clients/agents/execute-create", "{\"conversationId\":\"conv_1\"}");
+      server.onJson("POST", "/clients/agents/execute", REPLY);
+      Agents agents = new Agents(server.client());
+      agents.start(StartRequest.builder().agentId("agt_1").message("hi").subjectId("customer-42").externalId("ticket-9").build());
+      agents.create("agt_1", null, null, "customer-42");
+      Conversation c = agents.conversation("agt_1").subjectId("customer-42");
+      c.send("hi");
+      agents.create("agt_1", "ticket-9", null);
+      agents.create("agt_1", null, null, null);
+      agents.conversation("agt_1").send("hi");
+      String who = "{\"agentId\":\"agt_1\",\"subjectId\":\"customer-42\"}";
+      String nobody = "{\"agentId\":\"agt_1\"}";
+      assertEquals(List.of(who, who, who, nobody, nobody, nobody),
+          server.requests("POST", "/clients/agents/execute-create").stream().map(RecordedRequest::bodyText).toList());
+      JsonNode turn = server.requests("POST", "/clients/agents/execute").get(0).json();
+      assertFalse(turn.has("subjectId"));
+      assertEquals("{\"externalId\":\"ticket-9\"}", turn.get("environmentVariables").toString());
+      assertThrows(IllegalStateException.class, () -> c.subjectId("customer-43"));
+      assertThrows(IllegalStateException.class, () -> agents.conversation("agt_1", "conv_1").subjectId("customer-42"));
+    }
+  }
+
+  @Test
   void anUnknownConversationNeedsItsAgent() {
     try (MockAutessaServer server = MockAutessaServer.start()) {
       server.onJson("POST", "/clients/agents/execute", "{\"content\":\"plain\"}");

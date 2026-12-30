@@ -44,22 +44,20 @@ public class SampleProject implements AutessaProject {
             .description("Sorts a new ticket into a queue")
             .source("tools/triage.as")
             .inputSchema("{\"type\":\"object\",\"properties\":{\"subject\":{\"type\":\"string\"}}}");
-    FirewallPolicy strict = p.firewallPolicy("strict").set("mode", "ENFORCE").set("profile", "balanced");
     Agent support =
         p.agent("support")
             .instructions("You help customers with billing questions. Be brief.")
             .model(model.ref())
             .greeting(greeting.ref())
             .tools(triage)
-            .knowledge(tickets)
-            .firewallPolicy(strict);
+            .knowledge(tickets);
     p.app("portal").dir("apps/portal").buildDir("apps/portal/dist").entry("index.html").agents(support).tables(tickets);
     p.phoneNumber("main-line").areaCode("206").routeTo(support).greeting("Thanks for calling. ${var.greeting}");
     SecretRef crm = p.secret("crm-token", "CRM_API_TOKEN");
     p.phoneNumber("byo-agent").areaCode("415").routeToExternalAgent("wss://agent.example.com/calls", "TEXT", crm);
     p.phoneNumber("existing").number("+12065550100")
         .routeToExternalAgent(PhoneNumber.externalAgent("wss://agent.example.com/audio", "AUDIO")
-            .authSecretName("AGENT_SOCKET_TOKEN").firewall(true).redactAfterCall(true));
+            .authSecretName("AGENT_SOCKET_TOKEN").firewallId("fw_shop").redactAfterCall(true));
     Role agents = p.role("support-agents").name("Support agents").permissions("TICKETS_READ");
     p.grant("agents-use-support").companyRole("Support agents").on(support).level(Grant.Level.USE);
     p.grant("owner-admin").member(owner).on(tickets).level(Grant.Level.ADMIN);

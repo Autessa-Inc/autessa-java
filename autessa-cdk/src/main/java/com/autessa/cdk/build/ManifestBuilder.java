@@ -63,7 +63,7 @@ public final class ManifestBuilder {
   /** What a project can name with {@code {{ref:...}}}. */
   private static final List<String> REFERABLE_KINDS =
       List.of("tables", "tools", "agents", "managers", "scheduledEvents", "webhooks", "mcpServers", "externalConnectors",
-          "workQueues");
+          "workQueues", "externalAgents");
   private static final Pattern REF_TOKEN = Pattern.compile("\\{\\{\\s*ref:([A-Za-z][A-Za-z0-9_.-]*)\\s*}}");
 
   /** A fixed timestamp for zip entries, so app packages are reproducible. */
@@ -378,8 +378,8 @@ public final class ManifestBuilder {
   private static void checkReferences(String where, String text, Set<String> known, List<String> problems) {
     for (String name : referencesIn(text)) {
       if (!known.contains(name)) {
-        problems.add(where + " names {{ref:" + name + "}}, which is not a project table, tool, agent, manager, "
-            + "schedule, webhook, MCP server, work queue or app.");
+        problems.add(where + " names {{ref:" + name + "}}, which is not a project table, tool, agent, external agent, "
+            + "manager, schedule, webhook, MCP server, work queue or app.");
       }
     }
   }

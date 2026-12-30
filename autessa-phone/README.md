@@ -10,7 +10,7 @@ Get a phone number answered by your agent. Autessa handles the phone line, speec
 <dependency>
   <groupId>com.autessa</groupId>
   <artifactId>autessa-phone</artifactId>
-  <version>0.4.2</version>
+  <version>0.5.0</version>
 </dependency>
 ```
 
@@ -59,7 +59,7 @@ Call +12065550123
 | `purchaseNumber(phoneNumber, routing)` | Buys a number |
 | `routeToAgent(numberId, agentId)` | Calls go to an Autessa agent |
 | `connectExternalAgent(numberId, wssUrl, mode)` | Calls go to your websocket |
-| `connectExternalAgent(numberId, ExternalAgentRouting)` | With an auth secret, firewall voice checks (`firewall`) and SecurePass after the call (`redactAfterCall`) |
+| `connectExternalAgent(numberId, ExternalAgentRouting)` | With an auth secret, an external agent's firewall config (`firewallId`) and SecurePass after the call (`redactAfterCall`) |
 
 `AssistantSetup.agent("ag_123")` uses an Autessa agent instead.
 

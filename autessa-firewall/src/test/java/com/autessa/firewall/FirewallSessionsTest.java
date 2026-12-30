@@ -170,7 +170,8 @@ class FirewallSessionsTest {
   }
 
   private Firewall firewall(String secret, String environment) {
-    return new Firewall(server.clientBuilder().maxAttempts(1).build(), secret, environment, clock);
+    return new Firewall(server.clientBuilder().maxAttempts(1).build(), secret, environment, clock, null)
+        .withFirewallId("fw_test");
   }
 
   private List<JsonNode> starts() {
@@ -194,7 +195,7 @@ class FirewallSessionsTest {
         new InspectRequest().sessionId("support-chat-1").subjectId("ana").phase("USER_INPUT").text("a");
     fw.inspect(mine);
     assertEquals("support-chat-1", mine.getSessionId(), "the caller's request isn't changed");
-    fw.withPolicy("other").checkOutput("support-chat-1", "b", person("ana"));
+    fw.withFirewallId("fw_other").checkOutput("support-chat-1", "b", person("ana"));
     fw.checkInput("support-chat-2", "c", person("ana"));
     fw.checkInput("support-chat-1", "d");
     server.onJson("POST", "/clients/aaf/challenge/start", "{\"challengeId\":\"c\"}");
@@ -206,6 +207,14 @@ class FirewallSessionsTest {
             "{\"conversationId\":\"support-chat-1\"}"),
         starts().stream().map(JsonNode::toString).toList());
     assertEquals(List.of("aafs1.k.1.1.s", "aafs1.k.1.1.s", "aafs1.k.2.1.s", "aafs1.k.3.1.s"), sentIds());
+  }
+
+  @Test
+  void aConversationIdMayBeLongerThanASignedId() {
+    String id = "support-chat-" + "x".repeat(1024 - 13);
+    firewall().checkInput(id, "a");
+    assertEquals(id, starts().get(0).get("conversationId").asText());
+    assertEquals(List.of("aafs1.k.1.1.s"), sentIds());
   }
 
   @Test
@@ -235,8 +244,10 @@ class FirewallSessionsTest {
     clock.skip(Duration.ofMinutes(23 * 60 + 30));
     onStart = Response.json(503, "{}");
     assertEquals("aafs1.k.1.1.s", s.get("support-chat-1", null));
+    onStart = refused(429, "SESSION_RATE_LIMITED");
+    assertEquals("aafs1.k.1.1.s", s.get("support-chat-1", null));
     onStart = null;
-    assertEquals("aafs1.k.3.1.s", s.get("support-chat-1", null));
+    assertEquals("aafs1.k.4.1.s", s.get("support-chat-1", null));
     onStart = Response.json(503, "{}");
     clock.skip(Duration.ofDays(9));
     AutessaException e = assertThrows(AutessaException.class, () -> s.get("support-chat-1", null));

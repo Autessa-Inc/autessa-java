@@ -158,6 +158,9 @@ public final class MockAutessaServer implements AutoCloseable {
       if (resp == null) {
         resp = Response.json(404, "{\"errors\":[\"No mock for " + rec.method() + " " + rec.path() + "\"]}");
       }
+      if (resp.status() == 0) {
+        return; // closes the connection without an answer
+      }
       resp.headers().forEach((k, v) -> ex.getResponseHeaders().add(k, v));
       if (resp.contentType() != null) {
         ex.getResponseHeaders().set("Content-Type", resp.contentType());

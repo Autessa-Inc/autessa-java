@@ -5,7 +5,7 @@ The full reference for [autessa-cdk](../autessa-cdk/README.md), the [Maven plugi
 ## The short path: an agent
 
 ```bash
-mvn com.autessa:autessa-cdk-maven-plugin:0.4.2:init -Dautessa.template=agent -Dautessa.name=order-helper
+mvn com.autessa:autessa-cdk-maven-plugin:0.5.0:init -Dautessa.template=agent -Dautessa.name=order-helper
 cd order-helper
 mvn autessa-cdk:test                                  # offline: the model is stubbed
 mvn autessa-cdk:chat -Dautessa.agent=OrderHelper      # your tools locally; Autessa answers as the deployed agent would
@@ -13,7 +13,7 @@ mvn autessa-cdk:diff -Dautessa.stage=dev
 mvn autessa-cdk:deploy -Dautessa.stage=dev
 ```
 
-`init` writes the project class with one `Agent`, one `Tool` (`tools/lookup.as`) and a `FirewallPolicy`, `autessa.stages.yaml` with a `dev` stage, `tests/agent.test.yaml` and a README. It refuses to overwrite files. Gradle: `gradle autessaInit -Pautessa.template=agent -Pautessa.name=order-helper`.
+`init` writes the project class with one `Agent`, with its firewall config, and one `Tool` (`tools/lookup.as`), `autessa.stages.yaml` with a `dev` stage, `tests/agent.test.yaml` and a README. It refuses to overwrite files. Gradle: `gradle autessaInit -Pautessa.template=agent -Pautessa.name=order-helper`.
 
 The agent itself is a few lines:
 
@@ -22,10 +22,10 @@ p.agent("OrderHelper")
     .instructions("You help customers check on their orders.")
     .model("small")                       // small, large or a model catalog slug
     .tools(lookup)
-    .firewall(Map.of("mode", "ENFORCE")); // or a FirewallPolicy
+    .firewall(Map.of("userInputs", Map.of("promptInjection", "BLOCK")));  // every other check only records, or is off
 ```
 
-`chat` runs the agent in the local runner against the project's tools and prints each tool call with its result, and it behaves as the deployed agent would. Each turn goes to Autessa with the agent's settings exactly as the project defines them, the conversation, the tools' schemas and the variables' values (each default). Autessa answers it the same way it answers a turn for the deployed agent: same instructions and variables, same model (yours too, through `customModel`), same firewall. Only the tool calls run here. The key is `AUTESSA_API_KEY`: a developer key made by a company admin (the free key from [Get a free API key](https://builder.autessa.com/get-api-key), if you signed up yourself) or an API key from Settings → API keys with the "Run agents locally" permission. `-Dautessa.asUser=<email>` sets the signed-in app user the agent sees; `-Dautessa.models=stub` uses stubbed replies with no key. Some agents only run in a tenant (ones that search a knowledge table, use an MCP server, or call built-in tools such as email or the phone keypad); for those, `chat` stops with "This agent uses features that run only in Autessa. Run it with --stage <name> to chat with it in that stage's tenant." When a model turn fails, `chat` stops with the reason; it never falls back to stubs on its own.
+`chat` runs the agent in the local runner against the project's tools and prints each tool call with its result, and it behaves as the deployed agent would. Each turn goes to Autessa with the agent's settings exactly as the project defines them, the conversation, the tools' schemas and the variables' values (each default). Autessa answers it the same way it answers a turn for the deployed agent: same instructions and variables, same model (yours too, through `customModel`). The agent's firewall config isn't used here; `chat` with a stage uses it. Only the tool calls run here. The key is `AUTESSA_API_KEY`: a developer key made by a company admin (the free key from [Get a free API key](https://builder.autessa.com/get-api-key), if you signed up yourself) or an API key from Settings → API keys with the "Run agents locally" permission. `-Dautessa.asUser=<email>` sets the signed-in app user the agent sees; `-Dautessa.models=stub` uses stubbed replies with no key. Some agents only run in a tenant (ones that search a knowledge table, use an MCP server, or call built-in tools such as email or the phone keypad); for those, `chat` stops with "This agent uses features that run only in Autessa. Run it with --stage <name> to chat with it in that stage's tenant." When a model turn fails, `chat` stops with the reason; it never falls back to stubs on its own.
 
 **Chat in a stage's tenant:** `mvn autessa-cdk:chat -Dautessa.agent=OrderHelper -Dautessa.stage=dev` (Gradle: `-Pautessa.stage`) chats with the agent in that stage's tenant, where its tools, knowledge table and MCP server are the ones you deployed there and run in Autessa. It uses the stage's deploy key, which needs the "Chat with agents from your machine" permission. The first time, it creates one chat agent in the tenant; after that it gives that agent the settings of whichever agent you chat with. Nothing is deployed: deploy history and rollback don't change. Deploy the project to the stage first, so the agent's tools are there. The output is the same as local chat: the reply, and any tool calls the response reports. In `mvn autessa-cdk:test`, a case runs an agent with `run: <Agent>` and `inputs: { message: ... }`, answered by `stubs.agents` (`when: { agent, turn }`), or by Autessa's models when the case or file sets `models: autessa`. `dev` uses Autessa's models when there is a key, else stubs.
 
@@ -38,7 +38,7 @@ p.agent("OrderHelper")
   <dependency>
     <groupId>com.autessa</groupId>
     <artifactId>autessa-cdk</artifactId>
-    <version>0.4.2</version>
+    <version>0.5.0</version>
   </dependency>
 </dependencies>
 <build>
@@ -46,7 +46,7 @@ p.agent("OrderHelper")
     <plugin>
       <groupId>com.autessa</groupId>
       <artifactId>autessa-cdk-maven-plugin</artifactId>
-      <version>0.4.2</version>
+      <version>0.5.0</version>
     </plugin>
   </plugins>
 </build>
@@ -254,7 +254,7 @@ Passing locally doesn't prove a tool works in a tenant. Run it there before you 
 
 - **Engine.** Here scripts run in a locked-down local sandbox inside your JVM, not the engine a tenant uses. Error wording can differ, and so can what `console.log` prints for an object.
 - **Performance.** Nothing here measures speed, cold starts, real timeouts or platform rate limits. The time limit is a local default, not your tenant's.
-- **Models and agents.** Stubs return what you wrote. No model runs, so prompts, tool choice, firewall policies and voice are untested.
+- **Models and agents.** Stubs return what you wrote. No model runs, so prompts, tool choice, the firewall and voice are untested.
 - **Outside services.** HTTP, SMS, email, connectors and payments are stubbed, so a stub proves your code handles that reply, not that the service sends it. Secret allowed-hosts aren't modeled: locally a secret goes to any https host.
 - **Database.** Filters, sorting and paging follow AutessaDB's rules on an in-memory list. There's no real SQL, so joins, aggregates, vector and semantic search, computed columns and file storage aren't run (stub those tools). Tables and writes aren't concurrent, and paging cursors are simple offsets.
 - **Permissions.** Row security and column rules are checked from your project's roles, including the roles a run's `teams` (or a `user` department or title that matches a team's directory rule) hold through team assignments. Grants, API key scopes, app sign-in, and anything set in the tenant outside the project aren't enforced, and a tenant's existing data and limits aren't known.
@@ -293,7 +293,7 @@ Every construct takes a logical id: unique in the project, letters, digits, `_` 
 | Row-level security | `tickets.rowLevelSecurity("own-rows", List.of(READ), Map.of(...predicate...), staffRole)`; with column rules or its own write check: `tickets.rowLevelSecurity("staff", List.of(READ, WRITE), predicate, r -> r.hide("salary").mask("ssn", MaskStrategy.LAST_FOUR).readOnly("status").writePredicate(Map.of(...)), staffRole)`. One policy per role and table |
 | `Trigger` | `p.trigger("on-new").table(tickets).on("ROW_INSERTED").runTool(triage)`; also `.runAgent(agent)`, `.runManager(manager)`, `.updateDb(Map)`, `.condition(Map)`, `.enabled(false)`. It deploys in its table's schema |
 | `Type` | `p.type("Order").source("types/order.as")`: a shared AutessaScript type, shipped by content hash like tool sources (or `.script("...")` inline) |
-| `Tool` | `p.tool("triage").source("tools/triage.as").description("...").inputSchema("{...}")`, `.authGate(...)`, `.connectors(inbox)`, `.secrets(token)`. Each `inputSchema` property also deploys as one of the tool's arguments (its description, or its name; `required` from the schema), which is what an agent calls it with; `arguments` set with `.property(...)` win |
+| `Tool` | `p.tool("triage").source("tools/triage.as").description("...").inputSchema("{...}")`, `.authGate(...)`, `.disclosure(Map)`, `.toolCallChecks(Map)` (see [The firewall](#the-firewall)), `.connectors(inbox)`, `.secrets(token)`. Each `inputSchema` property also deploys as one of the tool's arguments (its description, or its name; `required` from the schema), which is what an agent calls it with; `arguments` set with `.property(...)` win |
 | Saved payment tools | `p.saveMethodLinkTool(id)`, `p.listMethodsTool(id)`, `p.revokeMethodTool(id)`, `p.chargeSavedMethodTool(id)`. See [below](#saved-payments-caller-checks-and-app-keys) |
 | `AppKey` | `p.appKey("site-key").secretName("...").allowedHost("...").boundTool(tool).scope(table, "READ")` |
 | `WorkQueue` | `p.workQueue("reads").maxConcurrency(5).stages("read", "check").pauseForUpgrades()`; see [App updates](#app-updates) for `.staleAfterUpgrade()` and `.refuseWhileUpdateRequired(false)` |
@@ -309,15 +309,16 @@ Every construct takes a logical id: unique in the project, letters, digits, `_` 
 | A role for the people in a table | `p.role("reviewer").members(team, "email").memberWhere("role", "reviewer")`, with `team.roleOnly()` |
 | Rows shared with each person | `p.table("requests").rowShares("myapp:request", "request_id").rowLevelSecurity("shared", List.of(Operation.READ, Operation.WRITE), Table.ROW_SHARED, staff)`; `.rowShares()` shares rows one by one. A new row is shared with whoever wrote it; scripts share with `autessa.autessadb.shares` |
 | `Content` | `p.content("library").table(prompts).key("prompt_key").source("prompts.json")`; `.whenAddedLater("enabled", false)` for rows a later deploy adds |
-| `Agent` | `p.agent("support").instructions("...").model("small").tools(triage).firewall(policy).memory(Map.of(...))`; `.tools(...)` attaches them to the agent, `.knowledge(tickets)`, `.firewall(Map.of("mode", "ENFORCE"))` (a policy of its own, `<id>-firewall`), and any other setting with `.agent(Map)` or `.property(key, value)`, which win over the shorthand |
+| `Agent` | `p.agent("support").instructions("...").model("small").tools(triage).firewall(Map.of("userInputs", Map.of("promptInjection", "BLOCK"))).memory(Map.of(...))`; `.tools(...)` attaches them to the agent, `.tool(refund, "WAIT_FOR_APPROVAL")` also says what this agent may do with one, `.firewall(Map)` is its firewall config (see [The firewall](#the-firewall)), `.knowledge(tickets)`, and any other setting with `.agent(Map)` or `.property(key, value)`, which win over the shorthand |
 | `Manager` | `p.manager("desk").instructions("...").agents(billing, support)`: one entry point that hands each request to one of its agents |
 | `McpServer` | `p.mcpServer("docs").url("https://...").authType(McpServer.AuthType.BEARER_TOKEN).authSecret(token)`, used with `agent.mcpServer(docs)` |
 | `ScheduledEvent` | `p.scheduledEvent("nightly").target(tool).cron("0 2 * * *").timeZone("UTC")`; the target is a tool, agent or manager |
 | `Webhook` | `p.webhook("inbound").target(agent)`; the target is a tool, agent, manager or table |
 | `ExternalConnector` | `p.externalConnector("inbox").connectorType("GMAIL").connectorName("Support inbox")`: links to the company's own connection; a deploy never makes one |
 | `App` | `p.app("portal").dir("apps/portal").buildDir("apps/portal/dist").entry("index.html").grants(g -> g.tools(lookup).agents(agent).table(orders, "READ"))`, `.description("...")`, `.publish(false)` (push only; apps are published by default), `.deleteMissingFiles(false)`, `.capabilities(App.Capability.TEAM_MEMBERS)` (what its code does for its users; see [App capabilities](#app-capabilities)) |
-| `PhoneNumber` | `p.phoneNumber("main").areaCode("206").routeTo(agent).greeting("...")`, an existing number with `.number("+12065550100")`, or your own agent: `.routeToExternalAgent(PhoneNumber.externalAgent("wss://...", "TEXT").authSecret(secret).firewall(true).redactAfterCall(true))` |
-| `FirewallPolicy` | `p.firewallPolicy("strict").set("mode", "ENFORCE")` |
+| `PhoneNumber` | `p.phoneNumber("main").areaCode("206").routeTo(agent).greeting("...")`, an existing number with `.number("+12065550100")`, or your own agent: `.routeToExternalAgent(PhoneNumber.externalAgent("wss://...", "TEXT").authSecret(secret).firewallId(voiceBot).redactAfterCall(true))` (`firewallId`: the `ExternalAgent` whose firewall config checks the calls) |
+| `ExternalAgent` | `p.externalAgent("VoiceBot").name("Voice bot").firewall(Map.of("userInputs", Map.of("promptInjection", "BLOCK")))`: an agent that runs in your own app; `{{ref:<logicalId>}}` gives its `firewallId`. See [External agents](#external-agents) |
+| `CompanyFirewallSettings` | `p.companyFirewallSettings("Security", Map.of("maxAttempts", 5))`: `wordOfTheDay`, `methods`, `passphrase`, `verifiedForMinutes`, `maxAttempts`, `lockoutMinutes`, `lockoutEnds`. One per project. See [Company Firewall Settings](#company-firewall-settings) |
 | `Role` | `p.role("staff").name("Support staff").description("...").permissions("TICKETS_READ")`: which table rows people see. Held by `.assignCompanyRole("Support")`, `.assignTeam(team)` (everyone on a project `Team`), `.assignGroup("name")` (a company team), `.assignMember(emailVariable)` or `.assignCompany()`. Not a company role, so it can't be a `Grant` principal. |
 | `Team` | `p.team("tm_agents").name("Support: Agents").description("...").managedBy(leads).leads(leadEmail).directory(d -> d.members(m -> m.departments("Support")))`: an Autessa team the project owns. `name` is unique in the project (roles and grants name the team by it); `managedBy` is the project team (a `Team` or its logical id, or the team itself) whose members also run it; `leads` are the emails of its first leads, used only when the deploy creates it; `directory` puts people on it (`members`) or makes them its leads (`leads`) by directory department or job title. A deploy creates it, renames it, sets who manages it and keeps its directory rule; it never adds or removes members or leads by hand. See [Teams](#teams). |
 | `Grant` | `p.grant("devs-use").companyRole("Developer").on(agent).level(Grant.Level.USE)`; also `.team(team)` (a project `Team`), `.group("name")` (a company team), `.member(emailVariable)` and `.company()`. `Grant.Level` is `VIEW`, `USE`, `EDIT`, `ADMIN`, or `REVEAL` on a `SecretRef` (see [Grants on every kind](#grants-on-every-kind)) |
@@ -325,7 +326,7 @@ Every construct takes a logical id: unique in the project, letters, digits, `_` 
 | `SecretRef` | `p.secret("crm-token", "CRM_API_TOKEN")`: a name only, never a value; set the value in Autessa. Deploy checks it exists in the tenant. Use `secret.ref()` (`{{secret:crm-token}}`) in fields |
 | `Variable` | `p.variable("model").defaultValue("small")`; use `model.ref()` (it is `{{model}}`) anywhere a string goes |
 
-`build` writes tables, tools, agents, managers, MCP servers, schedules, webhooks and external connectors under `resources`, apps in the top-level `apps` list (with each file of the app folder by content hash, and its `grants`), roles, grants, row-level security and API key scopes under `permissions`, and each agent's firewall policy in `firewallPolicies`. Types, secret references and phone numbers go under `resources` too (`types`, `secretRefs`, `phoneNumbers`). A table's triggers go in its schema (`dbTriggers`, named in `triggerRefs`). What each resource refers to (an agent's tools, an app's `agents`, `tools` and `tables`, a table's foreign keys...) is written to `resourceDependencies`, which orders the deploy; a reference to something not in the project is refused. A manifest larger than 4 MB is uploaded as a file and sent by its hash.
+`build` writes tables, tools, agents, managers, MCP servers, schedules, webhooks and external connectors under `resources`, apps in the top-level `apps` list (with each file of the app folder by content hash, and its `grants`), and roles, grants, row-level security and API key scopes under `permissions`. Types, secret references, phone numbers, external agents and Company Firewall Settings go under `resources` too (`types`, `secretRefs`, `phoneNumbers`, `externalAgents`, `companyFirewallSettings`). A table's triggers go in its schema (`dbTriggers`, named in `triggerRefs`). What each resource refers to (an agent's tools, an app's `agents`, `tools` and `tables`, a table's foreign keys...) is written to `resourceDependencies`, which orders the deploy; a reference to something not in the project is refused. A manifest larger than 4 MB is uploaded as a file and sent by its hash.
 
 **Phone numbers.** Deploy binds the explicit `number`, else an unrouted company number that meets the requirement (country, area code, `sms()`), then sets its routing, voice and greeting. It buys a number only when none fits and both of these hold: the stage sets `allowPhonePurchase: true`, and deploy runs with `allowPurchase` (`-Dautessa.allowPurchase=true`, `-Pautessa.allowPurchase=true`, or `cmd.deploy(stage, prune, wait, allowWiden, true)`). The diff marks that change `WILL PURCHASE`. Deploy never releases a number.
 
@@ -346,7 +347,81 @@ p.app("portal").dir("apps/portal").entry("home.html").customDomain("orders.examp
 
 **Role permissions.** `.permissions("TICKETS_READ", "FAQ_WRITE")` is shorthand for table policies: `<table>_READ` (every row, read-only) or `<table>_WRITE` (every row, writable). `<table>` is a table in the project (case, dashes and underscores don't matter), or `TABLE` for all of them. The build refuses anything else. A policy written out for the same table wins, and `pull` returns these as `tablePolicies`. Use row-level security for finer access.
 
-Settings the CDK has no method for go through `.property(key, value)` on tools, agents, managers, schedules and webhooks, and `.set(key, value)` on firewall policies.
+Settings the CDK has no method for go through `.property(key, value)` on tools, agents, managers, schedules and webhooks.
+
+### The firewall
+
+The AI Application Firewall checks what an agent hears, does and says. Each agent has its own firewall config, and in the CDK it is on the agent:
+
+```java
+Tool lookup = p.tool("LookupOrder").source("tools/lookup-order.as")
+    .disclosure(Map.of("returnsSensitiveData", "YES"))
+    .toolCallChecks(Map.of("promptInjectionInResults", "BLOCK", "secretsInToolCalls", "REDACT"));
+Tool refund = p.tool("Refund").source("tools/refund.as")
+    .authGate(AuthGate.methods("AUTHENTICATOR_CODE").verifiedForMinutes(10));
+
+p.agent("SupportAgent")
+    .instructions("Help with orders.")
+    .tool(lookup)
+    .tool(refund, "WAIT_FOR_APPROVAL")
+    .firewall(Map.of(
+        "userInputs", Map.of("promptInjection", "BLOCK"),
+        "data", Map.of("sensitiveRecordLimits", List.of(
+            Map.of("toolId", lookup, "max", 20, "scope", "PERSON", "window", "DAY", "action", "VERIFY_FIRST"))),
+        "verification", Map.of("skipMethods", List.of("WORD_OF_THE_DAY"))));
+```
+
+| Where | What it has |
+|---|---|
+| `.firewall(Map)` on an `Agent` | Its whole config: `status`, `ifACheckCantRun`, `blockedResponseText`, `userInputs`, `tools` (MCP tools it gets straight from a server), `data`, `destinations`, `aiJudge`, `verification`. A name or a value that isn't a setting is refused with the ones there are. `Map.of()` is a firewall with every default: it only records |
+| The second argument of `.tool(tool, permission)` | What this agent may do with the tool: `ALLOWED` (the default), `VERIFY_FIRST`, `WAIT_FOR_APPROVAL` or `BLOCKED`. It counts even when the firewall is off |
+| `.authGate(...)`, `.disclosure(Map)`, `.toolCallChecks(Map)` on a `Tool` | Verify before use, whether it returns sensitive data, and the checks on its calls and results, for every agent that uses the tool. A gate you write is `ON` unless you set `.status(...)`. `AuthGate.on()` asks for one of the agent's own methods |
+| `ExternalAgent` | An agent that runs in your own app, with its config |
+| `CompanyFirewallSettings` | How people verify, for every agent of the company |
+
+- **Settings are Maps** with the names the manifest has, so they read the same in every CDK and in `autessa.yaml`. Any value can be a variable's `ref()`.
+- **References.** `toolId` and `mcpServerId` take a `Tool` or `McpServer` of the project, or its logical id. They are for Autessa agents: an external agent names a tool by `tool`, as the app calls it, also in `sensitiveRecordLimits`, and a server by `mcpServer`. A passphrase is the name of one in the company: the phrase itself never goes in a project.
+- **Where data may go.** `destinations.websites` and `destinations.email` each have `allow` (`ANY`, `ONLY_LISTED` or `ALL_EXCEPT_LISTED`), a `list`, and `ifNotAllowed`: what happens with a call that sends data anywhere else. In the list, a website is a name such as `example.com`, which covers its subdomains. For email it is one address, such as `ana@example.com`, or `*@example.com` for everyone at that domain and its subdomains.
+- **Verifying.** How people verify is set for the whole company, in [Company Firewall Settings](#company-firewall-settings). An agent only says which of the company's ways don't fit it, such as the word of the day for one that talks to customers: `"verification", Map.of("skipMethods", List.of("WORD_OF_THE_DAY"))`.
+- **The code says everything.** A setting you take out of `firewall` goes back to its default. Leave `firewall` out and the project doesn't manage it: what is set in the tenant stays. Take it out of a project that had it, and the config is deleted, so nothing is checked for that agent; `diff` warns about it. The same goes for a permission and for each of a tool's three settings.
+- **It counts at once.** Unlike the rest of an agent or tool, these settings apply as soon as the deploy has saved them, and going back to an earlier version of the agent doesn't undo them. `rollback` deploys the earlier project again, so it does bring back that project's settings.
+- **Changed by hand.** `diff` shows a config that was changed in the tenant since the last deploy, and the deploy puts the project's version back. `pull` brings the tenant's version into the project.
+- **Checked first.** `build` refuses a setting or value that Autessa doesn't have. The deploy preview checks the rest, before anything changes, and warns about settings that may not do what you meant. After a deploy the CDK prints the warnings that need the deployed agent, such as nobody being able to verify.
+- **A passphrase that isn't there.** The deploy goes on with a warning, and nobody can verify with it until the company adds one with that name.
+- **Listings.** `publish` carries an agent's config and its tools' settings. External agents and Company Firewall Settings aren't part of a listing. After an install, the config belongs to the installer: an update doesn't change it.
+
+#### External agents
+
+```java
+ExternalAgent voiceBot = p.externalAgent("VoiceBot").name("Voice bot")
+    .firewall(Map.of(
+        "userInputs", Map.of("promptInjection", "BLOCK"),
+        "agentResponseChecks", Map.of("secrets", "REDACT")));
+p.phoneNumber("MainLine").number("+12065550100")
+    .routeToExternalAgent(PhoneNumber.externalAgent("wss://agent.example.com/ws", "AUDIO").firewallId(voiceBot));
+```
+
+Autessa makes the `firewallId` the first time you deploy, and the CDK prints it. It stays the same after that, also when you change `name`. A new logical id is a new external agent. Write `{{ref:VoiceBot}}` in a tool or an app's files to get it there. Your own app needs it as `AUTESSA_FIREWALL_ID`.
+
+Take the external agent out of the project and it stays, until you deploy with `prune`. Then it is deleted: its `firewallId` stops working, so checks that your app sends are refused, and calls to phone numbers connected to it come through unchecked. If the company already has an external agent with this name, the deploy needs `adopt` and keeps its `firewallId`.
+
+An external agent can't use `WAIT_FOR_APPROVAL`: approving needs a company admin who signs in to Autessa.
+
+#### Company Firewall Settings
+
+```java
+p.companyFirewallSettings("Security", Map.of(
+    "wordOfTheDay", Map.of(
+        "status", "ON",
+        "timeZone", "America/New_York",
+        "visibleTo", List.of("Developer"),
+        "duressWord", Map.of("status", "ON", "alsoAlert", List.of(securityEmail.ref()))),
+    "methods", List.of("AUTHENTICATOR_CODE", "PASSPHRASE", "WORD_OF_THE_DAY"),
+    "passphrase", "Support team",
+    "verifiedForMinutes", 30));
+```
+
+They are for the whole company, so only a company admin can deploy them, and a project has them once. If the company already set some, the deploy needs `adopt`. Taken out of the project, a deploy with `prune` puts them back to their defaults, unless the company had them first. `methods` are the ways to verify, in order: each person is asked for the first one that works for them. With `PASSPHRASE` in it, `passphrase` is the name of the passphrase to ask for. Add the phrase itself in Autessa or with an API key, never here. An empty `methods` means nobody can verify, so whatever asks for it doesn't run. `lockoutEnds` says when a person who gave too many wrong answers can try again: `AFTER_TIME` (the default) after `lockoutMinutes`, or `ADMIN_UNLOCKS` once an admin unlocks them. With `ADMIN_UNLOCKS`, someone who gives wrong answers in another person's name locks that person out until then.
 
 ### Saved payments, caller checks and app keys
 
@@ -369,7 +444,7 @@ p.tool("get-balance").source("tools/get-balance.as").authGate(
     AuthGate.appRecord(verifyCaller)
         .field("pin", "Key in your six digit PIN.", 6, 6)
         .subjectArg("accountRef")
-        .freshnessMinutes(15));
+        .verifiedForMinutes(15));
 ```
 
 **App keys.** A deploy makes a scoped key, as the admin deploying, and seals it in a Secret. Nobody sees the value, and it shows as `WIDENS` in the diff. Tools read it with `secrets.ref('portal-site-key')`, or `{{secret:<logicalId>}}` in settings. Change `rotation` to make a new key. The deploy key's owner must be a company admin:
@@ -429,7 +504,7 @@ p.grant("g_vendor").team(leads).on(vendorKey).level(Grant.Level.REVEAL);
 - An `AppKey` is use-only: give `USE`. Nobody can view, rotate or widen a key through a grant, so the build refuses `EDIT`, `ADMIN` and `REVEAL`.
 - `REVEAL` is only for a `SecretRef`; the build refuses it on every other kind.
 - A work queue a deploy creates is private: only the person deploying, company admins and whoever the project's grants share it with can reach it. Each item runs as the person who added it, so grant `USE` on the queue to whoever runs the tools that add its work (and `USE` on those tools).
-- Content, upgrade steps, live counts, change logs, bucket feeds, checks, upload tables, notify targets, metrics and alarms have no sharing, so the build refuses a grant on one.
+- Content, upgrade steps, live counts, change logs, bucket feeds, checks, upload tables, notify targets, metrics, alarms, external agents and Company Firewall Settings have no sharing, so the build refuses a grant on one.
 - Up to 0.4.0 the build refused every grant on a work queue. `ManifestValidator.workQueueGrantRefusal` is kept for code that names it, but it is deprecated and no longer used.
 
 ### Notify targets
@@ -526,7 +601,7 @@ The same in Maven (`mvn autessa-cdk:<command>`), Gradle (`gradle autessa<Command
 | `init` | Writes a new project from a template (`agent`). Refuses to overwrite files |
 | `build` | Writes `.autessa/manifest.json` and `.autessa/files/` (sources and app bundles, named by content hash). Checks the manifest against the Manifest v2 schema and that every reference points at a resource in the project |
 | `diff` | A server-side preview: creates, updates, deletes, permission changes, and drift. Changes that give anyone more access are marked `WIDENS`. Add `failOnWiden` to fail CI on them. `deploy` runs the same preview first and refuses widening changes unless `allowWiden` is set. Changes that cost money (buying a phone number) are marked `WILL PURCHASE`, with a banner above the plan; `deploy` refuses them unless `allowPurchase` is set |
-| `deploy` | Uploads only new files, previews, applies, and waits. `prune` also deletes resources removed from the project |
+| `deploy` | Uploads only new files, previews, applies, and waits. Then it prints what Autessa made, such as an external agent's `firewallId`, and warnings the preview couldn't give yet. `prune` also deletes resources removed from the project |
 | `rollback` | Back to the last good deployment, or `to=<deploymentId>` |
 | `remove` | Removes the whole project from a stage. It previews first and prints each step: `REMOVE` (deleted; a deploy key is revoked), `RELEASE` (left in the tenant, no longer tracked, such as what the project adopted), `FORGET` and `KEEP`, with table row counts, and `DELETES DATA` on each step that deletes data people may have written. Then you type the project's name; in a pipeline, pass it as `confirm=<project name>` instead. The removal sends the preview's fingerprint, so it does exactly what was shown, and is followed like a deploy (`wait=false` to return at once). Running it again finishes a removal that stopped part-way. `revokeDeployKeys` also revokes the company's deploy keys that deploy only this project. A deploy key kept by Autessa operators needs an operator to approve the removal first |
 | `deployments` | Recent deployments |
@@ -534,7 +609,7 @@ The same in Maven (`mvn autessa-cdk:<command>`), Gradle (`gradle autessa<Command
 | `test` | Runs `tests/*.test.yaml` against the local runner, with no account. `beforeDeploy` runs the offline deploy checks |
 | `dev` | Serves the project's apps locally against the local runner, with sample data |
 | `chat` | Chats with one of the project's agents: locally (Autessa's models, or stubbed replies), or in a stage's tenant |
-| `pull` | Writes the tenant into `autessa.yaml` (or `autessa.pulled.yaml` if one exists) plus sources; `resources` takes logical ids or kinds (`tables`, `tools`, ...), and what they depend on comes too; `force` overwrites. An agent's firewall policy comes back in `firewallPolicies` as `{ logicalId: <Policy>.<Agent>, agent: <Agent>, setting }`, the same entry `build` writes for an agent's `firewallPolicy`, so the file deploys back unchanged. `firewallPolicies` (or a policy's logicalId) also brings the agents it's on. |
+| `pull` | Writes the tenant into `autessa.yaml` (or `autessa.pulled.yaml` if one exists) plus sources; `resources` takes logical ids or kinds (`tables`, `tools`, ...), and what they depend on comes too; `force` overwrites. An agent's firewall config comes back as `firewall` on the agent, and the company's external agents and Company Firewall Settings under `externalAgents` and `companyFirewallSettings`, so the file deploys back unchanged. |
 
 ```java
 AutessaCommands cmd = AutessaCommands.builder().projectDir(Path.of(".")).build();
@@ -613,7 +688,7 @@ A tool's source and an app's files can't hold an id you don't know yet. Write `{
 const LOOKUP_TOOL_ID = "{{ref:lookup-order}}";
 ```
 
-A reference can name a table, tool, agent, manager, schedule, webhook, MCP server or app in the project. The build refuses any other name and says which file has it. `diff` still compares the tokens, so a new id somewhere else is not a change to your source.
+A reference can name a table, tool, agent, external agent (its `firewallId`), manager, schedule, webhook, MCP server, work queue or app in the project. The build refuses any other name and says which file has it. `diff` still compares the tokens, so a new id somewhere else is not a change to your source.
 
 ### Lower-level APIs
 

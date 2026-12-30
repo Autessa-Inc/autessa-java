@@ -70,7 +70,14 @@ public final class PhoneNumber extends Construct {
     if (agent != null) {
       return List.of(agent.logicalId());
     }
-    return externalAgent != null && externalAgent.authSecret != null ? List.of(externalAgent.authSecret.logicalId()) : List.of();
+    List<String> out = new ArrayList<>();
+    if (externalAgent != null && externalAgent.authSecret != null) {
+      out.add(externalAgent.authSecret.logicalId());
+    }
+    if (externalAgent != null && externalAgent.checkedBy != null) {
+      out.add(externalAgent.checkedBy.logicalId());
+    }
+    return out;
   }
 
   /** An existing company number, in E.164 ({@code +12065550100}). */
@@ -192,7 +199,8 @@ public final class PhoneNumber extends Construct {
     private String authSecretName;
     private String voice;
     private String greeting;
-    private Boolean firewall;
+    private com.autessa.cdk.ExternalAgent checkedBy;
+    private String firewallId;
     private Boolean redactAfterCall;
 
     private ExternalAgent(String url, String mode) {
@@ -231,9 +239,17 @@ public final class PhoneNumber extends Construct {
       return this;
     }
 
-    /** Run the firewall voice check on caller audio. */
-    public ExternalAgent firewall(boolean on) {
-      this.firewall = on;
+    /** Whose firewall config checks the calls: an external agent of this project. */
+    public ExternalAgent firewallId(com.autessa.cdk.ExternalAgent agent) {
+      this.checkedBy = Objects.requireNonNull(agent, "agent");
+      this.firewallId = agent.firewallId();
+      return this;
+    }
+
+    /** The same, with the {@code firewallId} of another external agent in the company. */
+    public ExternalAgent firewallId(String firewallId) {
+      this.checkedBy = null;
+      this.firewallId = firewallId;
       return this;
     }
 
@@ -253,7 +269,7 @@ public final class PhoneNumber extends Construct {
       putIfSet(ext, "authSecretName", authSecretName, m);
       putIfSet(ext, "voice", voice, m);
       putIfSet(ext, "greeting", greeting, m);
-      putIfSet(ext, "firewall", firewall, m);
+      putIfSet(ext, "firewallId", firewallId, m);
       putIfSet(ext, "redactAfterCall", redactAfterCall, m);
       return ext;
     }

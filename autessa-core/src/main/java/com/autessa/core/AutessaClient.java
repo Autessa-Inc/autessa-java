@@ -44,6 +44,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 
 /**
@@ -218,23 +222,27 @@ public final class AutessaClient {
     }
     int maxAttempts = options.maxAttempts() != null ? options.maxAttempts() : retryPolicy.maxAttempts();
     HttpRequest httpRequest = buildHttpRequest(request, query, body, idempotencyKey, options);
+    Deadline deadline = options.totalTimeout() == null ? null : new Deadline(options.totalTimeout());
 
     for (int attempt = 1; ; attempt++) {
       HttpResponse<byte[]> response;
       try {
         // A fresh signature (nonce, created) on every attempt: the server refuses a reused nonce.
         HttpRequest toSend = signingKey == null ? httpRequest : signed(httpRequest, body);
-        response = http.send(toSend, HttpResponse.BodyHandlers.ofByteArray());
+        response = deadline == null ? http.send(toSend, HttpResponse.BodyHandlers.ofByteArray())
+            : sendWithin(toSend, deadline.left());
       } catch (java.net.http.HttpTimeoutException e) {
-        if (attempt < maxAttempts) {
-          sleeper.sleep(retryPolicy.backoff(attempt, null));
+        Duration wait = retryPolicy.backoff(attempt, null);
+        if (attempt < maxAttempts && inTime(deadline, wait)) {
+          sleeper.sleep(wait);
           continue;
         }
         throw new com.autessa.core.errors.AutessaTimeoutException(
             "No response from " + baseUrl + " in time: " + e.getMessage(), e);
       } catch (IOException e) {
-        if (attempt < maxAttempts) {
-          sleeper.sleep(retryPolicy.backoff(attempt, null));
+        Duration wait = retryPolicy.backoff(attempt, null);
+        if (attempt < maxAttempts && inTime(deadline, wait)) {
+          sleeper.sleep(wait);
           continue;
         }
         throw new ApiConnectionException(
@@ -251,10 +259,50 @@ public final class AutessaClient {
       }
       Duration retryAfter = parseRetryAfter(apiResponse.headers().firstValue("Retry-After").orElse(null));
       if (attempt < maxAttempts && retryPolicy.isRetryableStatus(status)) {
-        sleeper.sleep(retryPolicy.backoff(attempt, retryAfter));
-        continue;
+        Duration wait = retryPolicy.backoff(attempt, retryAfter);
+        if (inTime(deadline, wait)) {
+          sleeper.sleep(wait);
+          continue;
+        }
       }
       throw ErrorNormalizer.normalize(status, apiResponse.body(), apiResponse.requestId(), retryAfter, mapper, request.path());
+    }
+  }
+
+  /** When a request with a total timeout has to be done. */
+  private static final class Deadline {
+    private final long began = System.nanoTime();
+    private final Duration total;
+
+    Deadline(Duration total) {
+      this.total = total;
+    }
+
+    Duration left() {
+      Duration left = total.minusNanos(System.nanoTime() - began);
+      return left.compareTo(Duration.ofMillis(1)) < 0 ? Duration.ofMillis(1) : left;
+    }
+  }
+
+  /** Whether there is time left to try again after this wait. */
+  private static boolean inTime(Deadline deadline, Duration wait) {
+    return deadline == null || wait.compareTo(deadline.left()) < 0;
+  }
+
+  /** Sends one try, and stops waiting for its whole answer after {@code limit}. Its own timeout counts too. */
+  private HttpResponse<byte[]> sendWithin(HttpRequest request, Duration limit) throws IOException, InterruptedException {
+    CompletableFuture<HttpResponse<byte[]>> answer = http.sendAsync(request, HttpResponse.BodyHandlers.ofByteArray());
+    try {
+      return answer.get(limit.toNanos(), TimeUnit.NANOSECONDS);
+    } catch (TimeoutException e) {
+      throw new java.net.http.HttpTimeoutException("no answer in time");
+    } catch (ExecutionException e) {
+      if (e.getCause() instanceof IOException io) {
+        throw io;
+      }
+      throw new IOException(e.getCause());
+    } finally {
+      answer.cancel(true); // does nothing once it is done
     }
   }
 

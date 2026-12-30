@@ -1,12 +1,12 @@
 package __PACKAGE__;
 
 import com.autessa.cdk.AutessaProject;
-import com.autessa.cdk.FirewallPolicy;
 import com.autessa.cdk.Project;
 import com.autessa.cdk.Tool;
+import java.util.Map;
 
 /**
- * One agent, one tool and a firewall policy.
+ * One agent, with its firewall config, and one tool.
  *
  * <pre>
  * mvn autessa-cdk:test
@@ -27,9 +27,9 @@ public class __CLASS__ implements AutessaProject {
             .source("tools/lookup.as")
             .inputSchema(
                 "{\"type\":\"object\",\"properties\":{\"orderId\":{\"type\":\"string\",\"description\":\"The order id, like A1\"}},"
-                    + "\"required\":[\"orderId\"]}");
-
-    FirewallPolicy guard = p.firewallPolicy("guard").set("mode", "ENFORCE");
+                    + "\"required\":[\"orderId\"]}")
+            // Stops a result that has hidden instructions for the agent in it.
+            .toolCallChecks(Map.of("promptInjectionInResults", "BLOCK"));
 
     p.agent("__AGENT__")
         .instructions(
@@ -37,7 +37,8 @@ public class __CLASS__ implements AutessaProject {
                 + " then answer in one or two sentences.")
         .model("small")
         .tools(lookup)
-        .firewall(guard);
+        // Stops a message that tries to give the agent new instructions. Every setting that isn't here only records, or is off.
+        .firewall(Map.of("userInputs", Map.of("promptInjection", "BLOCK")));
     return p;
   }
 }

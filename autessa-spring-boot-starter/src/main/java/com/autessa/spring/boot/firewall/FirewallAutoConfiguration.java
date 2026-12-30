@@ -19,6 +19,8 @@ package com.autessa.spring.boot.firewall;
 import com.autessa.core.AutessaClient;
 import com.autessa.firewall.Firewall;
 import com.autessa.spring.boot.AutessaAutoConfiguration;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -31,6 +33,8 @@ import org.springframework.context.annotation.Bean;
 @EnableConfigurationProperties(AutessaFirewallProperties.class)
 public class FirewallAutoConfiguration {
 
+  private static final Logger log = LoggerFactory.getLogger(FirewallAutoConfiguration.class);
+
   @Bean
   @ConditionalOnMissingBean
   public Firewall autessaFirewall(AutessaClient client, AutessaFirewallProperties props) {
@@ -39,8 +43,13 @@ public class FirewallAutoConfiguration {
       secret = System.getenv(Firewall.ENV_SESSION_SECRET);
     }
     Firewall f = new Firewall(client, secret, props.getSessionEnvironment());
-    if (props.getPolicyName() != null && !props.getPolicyName().isBlank()) {
-      f = f.withPolicy(props.getPolicyName());
+    if (props.getFirewallId() != null && !props.getFirewallId().isBlank()) {
+      f = f.withFirewallId(props.getFirewallId());
+    }
+    if (f.firewallId() == null) {
+      log.warn("The Autessa firewall doesn't know which external agent this is, so every check fails. Set "
+          + "autessa.firewall.firewall-id, or the {} environment variable. The ID is on the agent's page in Autessa.",
+          Firewall.ENV_FIREWALL_ID);
     }
     return f;
   }

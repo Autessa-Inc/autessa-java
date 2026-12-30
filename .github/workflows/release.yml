@@ -1,5 +1,8 @@
-# Publishes new package versions when a release tag (vX.Y.Z) reaches this repo, or when run by hand on one.
-# Versions already on the registry are skipped. Every publish waits for an approval on the "release" environment.
+# Publishes new package versions when a release tag (vX.Y.Z) reaches this repo, or when run by hand on one:
+# Maven Central first (published as soon as the Central Portal validates the upload), then, once Central serves the
+# version, the com.autessa.cdk plugin on the Gradle Plugin Portal. Versions already on a registry are skipped.
+# One approval on the "release" environment covers both; nothing else is done by hand. Both run in one job so that
+# a single approval is enough (every job on the environment waits for its own).
 # Kept in autessa-oss (templates/release/autessa-java) and added to the public repo by `public_copy.py sync`; it is never
 # in autessa-java-internal. Setup and the release steps: autessa-oss docs/RELEASING.md.
 name: release
@@ -14,9 +17,11 @@ concurrency:
   cancel-in-progress: false
 jobs:
   maven-central:
+    name: Maven Central, then the Gradle plugin
     # Only the public repo itself, and only on a tag: forks and the internal copy never get here.
     if: ${{ github.repository == 'Autessa-Inc/autessa-java' && github.ref_type == 'tag' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 180   # the Central upload waits up to 60 min to publish, then up to 60 min for repo1 to serve it
     environment:
       name: release
     steps:
@@ -44,13 +49,62 @@ jobs:
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
-      - name: Upload to the Central Portal
+      - name: Upload to the Central Portal and publish
         if: steps.version.outputs.skip != 'true'
+        # The release profile sets autoPublish and waitUntil=published: this step ends once Central has published it.
         run: ./mvnw -B -P release -DskipTests deploy
         env:
           CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
           CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
           MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
-      - if: steps.version.outputs.skip != 'true'
+      - name: Wait until Maven Central serves it
+        env:
+          V: ${{ steps.version.outputs.version }}
         run: |
-          echo "Uploaded ${{ steps.version.outputs.version }}. It waits in the Central Portal (https://central.sonatype.com/publishing/deployments): check it and press Publish. Then run the gradle-plugin workflow on the same tag." >> "$GITHUB_STEP_SUMMARY"
+          # The Gradle plugin's pom names autessa-cdk, so it goes out only once Central serves it (at most 60 min).
+          for i in $(seq 1 120); do
+            missing=""
+            for a in autessa-core autessa-cdk; do
+              curl -sfI "https://repo1.maven.org/maven2/com/autessa/$a/$V/$a-$V.pom" >/dev/null || missing="$missing $a"
+            done
+            if [ -z "$missing" ]; then echo "$V is on Maven Central." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+            echo "Not on repo1.maven.org yet:$missing ($i/120)"; sleep 30
+          done
+          echo "::error::Maven Central still doesn't serve$missing $V after 60 minutes. Check the deployment at https://central.sonatype.com/publishing/deployments; once it's there, run this job again (what is out is skipped) or run the gradle-plugin workflow on $GITHUB_REF_NAME."
+          exit 1
+      - name: Check the Gradle plugin
+        id: gradle
+        env:
+          V: ${{ steps.version.outputs.version }}
+          GRADLE_PUBLISH_KEY: ${{ secrets.GRADLE_PUBLISH_KEY }}
+          GRADLE_PUBLISH_SECRET: ${{ secrets.GRADLE_PUBLISH_SECRET }}
+        run: |
+          if curl -sfIL "https://plugins.gradle.org/m2/com/autessa/cdk/com.autessa.cdk.gradle.plugin/$V/com.autessa.cdk.gradle.plugin-$V.pom" >/dev/null; then
+            echo "com.autessa.cdk $V is already on the Plugin Portal; nothing to publish." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$GRADLE_PUBLISH_KEY" ] || [ -z "$GRADLE_PUBLISH_SECRET" ]; then
+            echo "::error::GRADLE_PUBLISH_KEY or GRADLE_PUBLISH_SECRET is missing from the release environment, so the Gradle plugin $V can't be published. Maven Central is done. Create an API key at https://plugins.gradle.org (your profile, API Keys), set both secrets on the release environment (docs/RELEASING.md in autessa-oss), then run this job again."
+            exit 1
+          fi
+      - name: Publish the Gradle plugin
+        if: steps.gradle.outputs.skip != 'true'
+        working-directory: gradle-plugin
+        env:
+          V: ${{ steps.version.outputs.version }}
+          GRADLE_PUBLISH_KEY: ${{ secrets.GRADLE_PUBLISH_KEY }}
+          GRADLE_PUBLISH_SECRET: ${{ secrets.GRADLE_PUBLISH_SECRET }}
+        run: |
+          # The plugin reads the key and secret from the environment, never the command line.
+          set -o pipefail
+          if ./gradlew --no-daemon publishPlugins 2>&1 | tee "$RUNNER_TEMP/publish-plugins.log"; then
+            echo "Published com.autessa.cdk $V to the Gradle Plugin Portal." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if grep -qiE '401|403|unauthori[sz]ed|forbidden|invalid.*(key|secret|credential)|(key|secret|credential).*invalid' "$RUNNER_TEMP/publish-plugins.log"; then
+            echo "::error::The Gradle Plugin Portal refused GRADLE_PUBLISH_KEY / GRADLE_PUBLISH_SECRET: the key is invalid or was revoked. Maven Central is done. Create a new API key at https://plugins.gradle.org (your profile, API Keys), replace both secrets on the release environment, then run this job again."
+          else
+            echo "::error::publishPlugins failed for com.autessa.cdk $V (see the log above). Maven Central is done; once fixed, run this job again or run the gradle-plugin workflow on $GITHUB_REF_NAME."
+          fi
+          exit 1

@@ -47,7 +47,7 @@ public final class AssistantSetup {
     return externalAgent(new ExternalAgentRouting().url(URI.create(wssUrl)).mode(ExternalAgentRouting.ModeEnum.TEXT));
   }
 
-  /** Your own agent answers, with full options (AUDIO mode, auth secret, firewall, redaction). */
+  /** Your own agent answers, with full options (AUDIO mode, auth secret, {@code firewallId}, redaction). */
   public static AssistantSetup externalAgent(ExternalAgentRouting routing) {
     return new AssistantSetup(null, Objects.requireNonNull(routing, "routing"));
   }

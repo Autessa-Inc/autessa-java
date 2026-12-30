@@ -31,6 +31,7 @@ import com.autessa.generated.model.EvalItem;
 import com.autessa.generated.model.EvalItemResponse;
 import com.autessa.generated.model.EvalJob;
 import com.autessa.generated.model.EvalJobResponse;
+import com.autessa.generated.model.FirewallSimulationGetRequest;
 import com.autessa.generated.model.SimulationRequest;
 import com.autessa.generated.model.SimulationResponse;
 import com.autessa.generated.model.SimulationStartResponse;
@@ -255,7 +256,8 @@ public final class Evals {
   }
 
   public SimulationResponse getSimulation(String simulationId) {
-    return client.get("/clients/aaf/simulations/" + enc(simulationId), SimulationResponse.class);
+    return client.post("/clients/aaf/simulations/get", new FirewallSimulationGetRequest().simulationId(simulationId),
+        SimulationResponse.class);
   }
 
   /** Waits until the simulation is COMPLETED or FAILED, and returns its scorecard. */

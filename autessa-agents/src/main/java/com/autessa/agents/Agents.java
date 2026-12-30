@@ -50,7 +50,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * System.out.println(c.send("Where is order A1?").text());
  * }</pre>
  *
- * <p>The agent's own firewall policy runs on the server, so this package doesn't call the firewall.
+ * <p>The agent's own firewall runs on the server, so this package doesn't call the firewall.
  * The key must be allowed to run the agent.
  */
 public final class Agents {
@@ -96,7 +96,7 @@ public final class Agents {
    * @return the reply, with its {@link AgentReply#conversationId()}
    */
   public AgentReply start(StartRequest request) {
-    JsonNode created = open(request.agentId(), request.externalId(), request.metadata());
+    JsonNode created = open(request.agentId(), request.externalId(), request.metadata(), request.subjectId());
     String conversationId = created.path("conversationId").asText();
     if (request.message() == null) {
       return new AgentReply(conversationId, null, List.of(), created);
@@ -117,11 +117,25 @@ public final class Agents {
    * @param metadata more environment variables for the agent's tools, or {@code null}
    */
   public String create(String agentId, String externalId, Map<String, ?> metadata) {
-    return open(requireText(agentId, "agentId"), externalId, metadata).path("conversationId").asText();
+    return create(agentId, externalId, metadata, null);
   }
 
-  private JsonNode open(String agentId, String externalId, Map<String, ?> metadata) {
-    JsonNode created = client.post("/clients/agents/execute-create", Map.of("agentId", agentId), JsonNode.class);
+  /**
+   * Like {@link #create(String, String, Map)}, and says who uses the agent.
+   *
+   * @param subjectId your own ID for the person, or {@code null}; see {@link StartRequest.Builder#subjectId(String)}
+   */
+  public String create(String agentId, String externalId, Map<String, ?> metadata, String subjectId) {
+    return open(requireText(agentId, "agentId"), externalId, metadata, subjectId).path("conversationId").asText();
+  }
+
+  private JsonNode open(String agentId, String externalId, Map<String, ?> metadata, String subjectId) {
+    Map<String, String> body = new LinkedHashMap<>();
+    body.put("agentId", agentId);
+    if (subjectId != null && !subjectId.isEmpty()) {
+      body.put("subjectId", subjectId);
+    }
+    JsonNode created = client.post("/clients/agents/execute-create", body, JsonNode.class);
     String conversationId = created.path("conversationId").asText(null);
     if (conversationId == null || conversationId.isEmpty()) {
       throw new AutessaException(0, "INVALID_RESPONSE", "The server did not return a conversationId.", null, null, null, null);

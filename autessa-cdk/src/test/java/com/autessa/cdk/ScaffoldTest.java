@@ -115,6 +115,7 @@ class ScaffoldTest {
       assertEquals("OrderHelper", agent.get("logicalId").asText());
       assertEquals("SMALL_INSTRUCTION_FOLLOWING", agent.at("/agent/model").asText());
       assertEquals("lookup", agent.at("/toolRefs/0").asText());
+      assertEquals("{\"userInputs\":{\"promptInjection\":\"BLOCK\"}}", agent.get("firewall").toString());
     }
   }
 
@@ -288,8 +289,9 @@ class ScaffoldTest {
       assertEquals("OrderHelper", setup.at("/agent/logicalId").asText());
       assertEquals("lookup", setup.at("/agent/toolRefs/0").asText());
       assertTrue(setup.path("variables").isObject() && setup.path("variables").isEmpty(), setup.toString());
-      // The agent's firewall setting goes with it, as the project gives it.
-      assertEquals("ENFORCE", setup.at("/firewall/mode").asText(), setup.toString());
+      // The agent's firewall config goes with it, as the project gives it.
+      assertEquals("BLOCK", setup.at("/agent/firewall/userInputs/promptInjection").asText(), setup.toString());
+      assertFalse(setup.has("firewall"), setup.toString());
       ObjectMapper m = new ObjectMapper();
       assertEquals(m.readTree("{\"message\":\"Where is A1?\"}"), reqs.get(1).json());
       assertEquals(m.readTree("{\"message\":\"Thanks\",\"conversationId\":\"conv_1\"}"), reqs.get(2).json());
